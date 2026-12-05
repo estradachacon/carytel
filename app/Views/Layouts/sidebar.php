@@ -459,6 +459,18 @@
                     </a>
                 <?php endif; ?>
 
+                <!-- CUENTAS BANCARIAS -->
+                <?php if (tienePermiso('ver_cuentas_bancarias')): ?>
+                    <a class="nav-link collapsed" href="#"
+                        data-bs-toggle="collapse" data-bs-target="#bank-accounts"
+                        aria-expanded="false" aria-controls="bank-accounts"
+                        data-flyout-id="bank-accounts">
+                        <div class="sb-nav-link-icon"><i class="fa-solid fa-money-bill-wave"></i></div>
+                        <span class="nav-link-label">Cuentas Bancarias</span>
+                        <div class="sb-sidenav-collapse-arrow"><i class="fa-solid fa-angle-down"></i></div>
+                    </a>
+                <?php endif; ?>
+
                 <!-- BackUps Automaticos -->
                 <?php if (tienePermiso('ver_backups')): ?>
                     <a class="nav-link collapsed" href="#"
@@ -518,6 +530,16 @@
         </div>
     <?php endif; ?>
 
+    <!-- Cuentas Bancarias -->
+    <?php if (tienePermiso('ver_cuentas_bancarias')): ?>
+        <div class="sb-flyout" id="flyout-bank-accounts">
+            <div class="sb-flyout-title">Cuentas Bancarias</div>
+            <?php if (tienePermiso('ver_cuentas_bancarias')): ?>
+                <?php if (tienePermiso('ver_cuentas_bancarias')): ?><a class="nav-link" href="/bank-accounts">Lista de Cuentas Bancarias</a><?php endif; ?>
+            <?php endif; ?>
+        </div>
+    <?php endif; ?>
+
     <!-- BackUps Automaticos-->
     <?php if (tienePermiso('ver_backups')): ?>
         <div class="sb-flyout" id="flyout-backups">
@@ -544,20 +566,6 @@
             <?php if (tienePermiso('remunerar_paquetes')): ?><a class="nav-link" href="/remu/create">Remunerar paquetes</a><?php endif; ?>
             <?php if (tienePermiso('remunerar_paquetes_por_cuenta')): ?><a class="nav-link" href="/remuaccount/create">Remunerar por cuenta</a><?php endif; ?>
             <?php if (tienePermiso('devolver_paquetes')): ?><a class="nav-link" href="/packages/return">Devolución de paquetes</a><?php endif; ?>
-        </div>
-    <?php endif; ?>
-
-    <!-- Puntos fijos y Rutas -->
-    <?php if (tienePermiso('ver_puntosfijos') || tienePermiso('ver_rutas') || tienePermiso('ver_colonias')): ?>
-        <div class="sb-flyout" id="flyout-settledpoint">
-            <div class="sb-flyout-title">Puntos fijos y Rutas</div>
-            <?php if (tienePermiso('ver_puntosfijos')): ?><a class="nav-link" href="/settledpoint">Puntos fijos</a><?php endif; ?>
-            <?php if (tienePermiso('ver_rutas')): ?><a class="nav-link" href="/routes">Rutas</a><?php endif; ?>
-            <?php if (tienePermiso('ver_colonias') || tienePermiso('ver_casilleros_externos')): ?>
-                <div class="sb-flyout-sub-label">Mantenimientos</div>
-                <?php if (tienePermiso('ver_colonias')): ?><a class="nav-link" href="/colonias">Colonias</a><?php endif; ?>
-                <?php if (tienePermiso('ver_casilleros_externos')): ?><a class="nav-link" href="/external-locations">Casilleros externos</a><?php endif; ?>
-            <?php endif; ?>
         </div>
     <?php endif; ?>
 

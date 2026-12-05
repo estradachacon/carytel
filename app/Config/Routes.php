@@ -184,4 +184,6 @@ $routes->group('', ['filter' => 'auth'], function ($routes) {    // Grupo del Da
 
     // Generar api_key para un cliente
     $routes->post('clientes/generar-api-key/(:num)', 'ClientesController::generarApiKey/$1');
+
+    $routes->presenter('bank-accounts', ['controller' => 'BankAccountController', 'only' => ['index', 'new', 'create', 'edit', 'update']]);
 });

@@ -14,6 +14,8 @@ class Permisos extends BaseConfig
             'crear_cuenta',
             'registrar_gasto',
             'registrar_transferencia',
+            'ver_cuentas_bancarias',
+            'crear_cuenta_bancaria',
         ],
 
         'clientes' => [
