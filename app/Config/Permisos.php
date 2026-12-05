@@ -16,6 +16,7 @@ class Permisos extends BaseConfig
             'registrar_transferencia',
             'ver_cuentas_bancarias',
             'crear_cuenta_bancaria',
+            'eliminar_cuenta_bancaria',
         ],
 
         'clientes' => [

@@ -17,34 +17,105 @@ class BankAccountController extends BaseController
     public function index()
     {
         $chk = requerirPermiso('ver_cuentas_bancarias');
-        if ($chk !== true) return $chk;
+        if ($chk !== true) {
+            return $chk;
+        }
 
-        $q = trim($this->request->getGet('q') ?? '');
-        $alpha = trim($this->request->getGet('alpha') ?? '');
-        $perPage = intval($this->request->getGet('perPage') ?? 10);
+        $q       = trim($this->request->getGet('q') ?? '');
+        $alpha   = trim($this->request->getGet('alpha') ?? '');
+        $perPage = max(1, intval($this->request->getGet('perPage') ?? 10));
 
-        $builder = $this->bankAccountModel;
+        $builder = $this->bankAccountModel
+            ->select('id, bankname, account_number, type, description, is_active, created_at, updated_at, deleted_at');
 
         if ($q !== '') {
             $builder = $builder
                 ->groupStart()
-                ->like('name', $q)
+                ->like('bankname', $q)
+                ->orLike('account_number', $q)
                 ->orLike('id', $q)
                 ->groupEnd();
         }
 
         if ($alpha !== '') {
-            $builder = $builder->like('name', $alpha, 'after');
+            $builder = $builder->like('bankname', $alpha, 'after');
         }
 
         $data = [
-            'q' => $q,
-            'alpha' => $alpha,
-            'perPage' => $perPage,
+            'q'        => $q,
+            'alpha'    => $alpha,
+            'perPage'  => $perPage,
             'accounts' => $builder->paginate($perPage),
-            'pager' => $builder->pager,
+            'pager'    => $builder->pager,
         ];
 
         return view('bank_accounts/index', $data);
+    }
+
+    public function create()
+    {
+        $chk = requerirPermiso('crear_cuenta_bancaria');
+        if ($chk !== true) {
+            if ($this->request->isAJAX()) {
+                return $this->response->setStatusCode(403)->setJSON([
+                    'status'  => 'error',
+                    'message' => 'No tienes permiso para crear cuentas bancarias.',
+                ]);
+            }
+            return $chk;
+        }
+
+        $data = [
+            'account_number' => $this->request->getPost('account_number'),
+            'bankname'       => strtoupper(trim((string) $this->request->getPost('bank_name'))),
+            'type'           => $this->request->getPost('account_type'),
+            'description'    => $this->request->getPost('descripcion'),
+            'is_active'      => 1,
+        ];
+
+        if ($this->bankAccountModel->insert($data)) {
+            return $this->response->setJSON([
+                'status'  => 'success',
+                'message' => 'Cuenta bancaria creada exitosamente.',
+            ]);
+        }
+
+        return $this->response->setStatusCode(422)->setJSON([
+            'status'  => 'error',
+            'message' => 'No se pudo guardar la cuenta bancaria.',
+            'errors'  => $this->bankAccountModel->errors(),
+        ]);
+    }
+
+    public function delete($id = null)
+    {
+        $chk = requerirPermiso('eliminar_cuenta_bancaria');
+        if ($chk !== true) {
+            return $this->response->setStatusCode(403)->setJSON([
+                'status'  => 'error',
+                'message' => 'No tienes permiso para eliminar cuentas bancarias.',
+            ]);
+        }
+
+        $id = (int) $this->request->getPost('id');
+        if ($id === 1) {
+            return $this->response->setStatusCode(403)->setJSON([
+                'status'  => 'error',
+                'message' => 'No se puede eliminar esta cuenta bancaria.',
+            ]);
+        }
+
+        if ($this->bankAccountModel->delete($id)) {
+            return $this->response->setJSON([
+                'status'  => 'success',
+                'message' => 'Cuenta bancaria eliminada exitosamente.',
+            ]);
+        }
+
+        return $this->response->setStatusCode(422)->setJSON([
+            'status'  => 'error',
+            'message' => 'No se pudo eliminar la cuenta bancaria.',
+            'errors'  => $this->bankAccountModel->errors(),
+        ]);
     }
 }

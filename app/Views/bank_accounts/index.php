@@ -6,9 +6,9 @@
             <div class="card-header d-flex justify-content-between">
                 <h4 class="header-title">Listado de Cuentas bancarias</h4>
                 <?php if (tienePermiso('crear_cuenta_bancaria')): ?>
-                    <a class="btn btn-primary btn-sm ml-2" href="<?= base_url('bank_accounts/new') ?>">
-                        <i class="fa-solid fa-plus"></i> Nueva cuenta
-                    </a>
+                    <button class="btn btn-warning btn-sm ms-auto" data-bs-toggle="modal" data-bs-target="#newAccountModal">
+                        <i class="fa-solid fa-plus"></i> Crear nueva cuenta
+                    </button>
                 <?php endif; ?>
             </div>
             <div class="card-body">
@@ -17,7 +17,7 @@
                     <div class="col-md-6">
                         <label for="searchInput">Buscar cuenta</label>
                         <div class="input-group">
-                            <input type="text" id="searchInput" class="form-control" placeholder="Nombre de cuenta o ID"
+                            <input type="text" id="searchInput" class="form-control" placeholder="Nombre de banco, numero de cuenta o ID"
                                 value="<?= esc($q ?? '') ?>">
                             <div class="input-group-append">
                                 <span class="input-group-text" id="loading-spinner" style="display: none;">
@@ -45,12 +45,12 @@
                 <div id="table-container">
                     <!-- Modo Escritorio -->
                     <div class="d-none d-md-block" id="desktop-container">
-                        <?= $this->include('accounts/_account_table') ?>
+                        <?= $this->include('bank_accounts/_account_table') ?>
                     </div>
 
                     <!-- Modo Movil -->
                     <div class="d-block d-md-none" id="mobile-container">
-                        <?= $this->include('accounts/_account_cards') ?>
+                        <?= $this->include('bank_accounts/_account_cards') ?>
                     </div>
 
                 </div>
@@ -58,56 +58,53 @@
         </div>
     </div>
 </div>
-<div class="modal fade" id="transferModal" tabindex="-1" aria-labelledby="transferModalLabel" aria-hidden="true">
+<div class="modal fade" id="newAccountModal" tabindex="-1" aria-labelledby="newAccountModalLabel" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content">
 
             <div class="modal-header">
-                <h5 class="modal-title" id="transferModalLabel">
-                    <i class="fa-solid fa-exchange-alt"></i> Hacer Transferencia
+                <h5 class="modal-title" id="newAccountModalLabel">
+                    Crear Nueva Cuenta
                 </h5>
 
                 <!-- ✅ BS5 -->
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
 
-            <form id="transferForm">
+            <form id="newAccountForm">
                 <div class="modal-body">
 
-                    <!-- Cuenta origen -->
+                    <!-- Datos bancarios -->
                     <div class="mb-3">
-                        <label class="form-label">Cuenta inicial</label>
-                        <select name="account_source"
-                            id="account_source"
-                            class="form-select select2-account">
-                        </select>
+                        <label class="form-label">Nombre del Banco</label>
+                        <input type="text" class="form-control text-uppercase" name="bank_name" required>
                     </div>
-
-                    <!-- Cuenta destino -->
+                    
+                    <!-- Numero de cuenta -->
                     <div class="mb-3">
-                        <label class="form-label">Cuenta destino</label>
-                        <select name="account_destination"
-                            id="account_destination"
-                            class="form-select select2-account">
-                        </select>
+                        <label class="form-label">Numero de Cuenta</label>
+                        <input type="text" class="form-control" name="account_number" placeholder="Ej: 1234567890" required>
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label">Monto</label>
-                        <input type="number" class="form-control" name="monto" min="0.01" step="0.01" required>
+                        <label class="form-label">Tipo de Cuenta</label>
+                        <select name="account_type" id="account_type" class="form-select" required>
+                            <option value="">Seleccionar tipo</option>
+                            <option value="ahorro">Ahorro</option>
+                            <option value="corriente">Corriente</option>
+                        </select>
                     </div>
 
                     <div class="mb-3">
                         <label class="form-label">Descripción</label>
-                        <input type="text" class="form-control" name="descripcion" required>
+                        <textarea class="form-control" name="descripcion" required></textarea>
                     </div>
-
                 </div>
 
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-success">
-                        <i class="fa-solid fa-check"></i> Transferir
+                        <i class="fa-solid fa-check"></i> Crear Cuenta
                     </button>
                 </div>
             </form>
@@ -117,11 +114,11 @@
 </div>
 <script>
     const accountSearchUrl = "<?= base_url('accounts-list') ?>";
-    $('#transferForm').on('submit', function(e) {
+    $('#newAccountForm').on('submit', function(e) {
         e.preventDefault(); // Evita recargar la página
 
         $.ajax({
-            url: "/accounts-transfer",
+            url: "/accounts-create",
             method: "POST",
             data: $(this).serialize(),
             dataType: "json",
@@ -149,42 +146,92 @@
                 Swal.fire({
                     icon: "error",
                     title: "Error",
-                    text: "No se pudo procesar la transferencia."
+                    text: "No se pudo procesar la creación de la cuenta."
                 });
             }
         });
     });
 
-    $(document).ready(function() {
+    $(document).ready(function () {
+    $('#newAccountForm').on('submit', function (e) {
+        e.preventDefault();
 
-        $('.select2-account').select2({
-            dropdownParent: $('#transferModal'), // 🔥 CLAVE
-            theme: 'bootstrap-5',
-            width: '100%',
-            placeholder: 'Buscar cuenta...',
-            allowClear: true,
-            minimumInputLength: 1,
-            ajax: {
-                url: accountSearchUrl,
-                dataType: 'json',
-                delay: 250,
-                data: function(params) {
-                    return {
-                        q: params.term
-                    };
-                },
-                processResults: function(data) {
-                    return {
-                        results: data.map(item => ({
-                            id: item.id,
-                            text: item.name + "  ||  Saldo: $" + item.balance
-                        }))
-                    };
+        const $form = $(this);
+        const $submitBtn = $form.find('button[type="submit"]');
+        const formData = new FormData(this);
+
+        // Si tienes CSRF habilitado en CodeIgniter 4, toma los nombres/valores desde meta o inputs ocultos
+        const csrfName = $('meta[name="csrf-name"]').attr('content');
+        const csrfHash = $('meta[name="csrf-hash"]').attr('content');
+        if (csrfName && csrfHash) {
+            formData.append(csrfName, csrfHash);
+        }
+
+        // Normalizar bank_name a mayúsculas antes de enviar
+        const bankNameInput = $form.find('input[name="bank_name"]');
+        if (bankNameInput.length) {
+            formData.set('bank_name', bankNameInput.val().trim().toUpperCase());
+        }
+
+        $.ajax({
+            url: '<?= base_url('bank-accounts/create') ?>',
+            type: 'POST',
+            data: formData,
+            processData: false,
+            contentType: false,
+            dataType: 'json',
+            beforeSend: function () {
+                $submitBtn.prop('disabled', true);
+            },
+            success: function (response) {
+                // Actualizar hash CSRF si CI4 lo devuelve en la respuesta
+                if (response.csrfHash && $('meta[name="csrf-hash"]').length) {
+                    $('meta[name="csrf-hash"]').attr('content', response.csrfHash);
                 }
+
+                if (response.status === 'success' || response.ok) {
+                    const modalEl = document.getElementById('newAccountModal');
+                    const modalInstance = bootstrap.Modal.getInstance(modalEl);
+                    if (modalInstance) {
+                        modalInstance.hide();
+                    }
+
+                    $form[0].reset();
+
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Guardado',
+                        text: response.message || 'Cuenta bancaria creada correctamente.'
+                    });
+
+                    // Si usas DataTables, recarga aquí: tabla.ajax.reload(null, false);
+                } else {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Atención',
+                        text: response.message || 'No se pudo guardar la cuenta.'
+                    });
+                }
+            },
+            error: function (xhr) {
+                let msg = 'Ocurrió un error al comunicarse con el servidor.';
+                if (xhr.responseJSON && xhr.responseJSON.message) {
+                    msg = xhr.responseJSON.message;
+                }
+
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Error',
+                    text: msg
+                });
+            },
+            complete: function () {
+                $submitBtn.prop('disabled', false);
             }
         });
-
     });
+});
+    
 </script>
 
 <script>
@@ -194,7 +241,7 @@
         const loadingSpinner = document.getElementById('loading-spinner');
         const clearSearchBtn = document.getElementById('clearSearchBtn');
         const perPageSelect = document.getElementById('perPageSelect');
-        const baseUrl = '<?= base_url('accounts/searchAjax') ?>';
+        const baseUrl = '<?= base_url('bank-accounts/searchAjax') ?>';
 
         let searchTimeout;
 
@@ -285,7 +332,7 @@
             }).then(result => {
                 if (!result.isConfirmed) return;
 
-                fetch("<?= base_url('accounts/delete') ?>", {
+                fetch("<?= base_url('bank-accounts/delete') ?>", {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/x-www-form-urlencoded',
