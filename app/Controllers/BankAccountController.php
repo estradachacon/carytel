@@ -95,12 +95,12 @@ class BankAccountController extends BaseController
 
         if ($q !== '') {
             $builder->groupStart()
-                ->like('name', $q)
+                ->like('bankname', $q)
                 ->orLike('id', $q)
                 ->groupEnd();
         }
 
-        $builder->orderBy('id', 'DESC');
+        $builder->orderBy('id', 'ASC');
 
         $accounts = $builder->paginate($perPage);
 
@@ -142,5 +142,66 @@ class BankAccountController extends BaseController
             'message' => 'No se pudo eliminar la cuenta bancaria.',
             'errors'  => $this->bankAccountModel->errors(),
         ]);
+    }
+    public function edit($id)
+    {
+        $account = $this->bankAccountModel->find($id);
+
+        if (!$account) {
+            return redirect()->to('/bank-accounts')->with('error', 'Cuenta no encontrada.');
+        }
+
+        $data = [
+            'accounts' => $account,
+        ];
+
+        return view('bank_accounts/edit', $data);
+    }
+    public function update($id)
+    {
+        helper(['form']);
+        $session = session();
+        $bankAccountModel = $this->bankAccountModel;
+
+        // 1. Obtener los datos nuevos del formulario
+        $newData = [
+            'bankname'        => $this->request->getPost('bankname'),
+            'description' => $this->request->getPost('description'),
+            'type'        => $this->request->getPost('type'),
+            'account_number' => $this->request->getPost('account_number'),
+            'is_active'   => $this->request->getPost('is_active'),
+        ];
+
+        $oldAccount = $bankAccountModel->find($id);
+
+        if (!$oldAccount) {
+            return redirect()->to('/bank-accounts')->with('error', 'Cuenta no encontrada.');
+        }
+
+        $bankAccountModel->update($id, $newData);
+
+        $changesSummary = [];
+        foreach ($newData as $key => $value) {
+            if (isset($oldAccount->$key) && $oldAccount->$key != $value) {
+                $changesSummary[] = ucfirst($key) . " de '{$oldAccount->$key}' a '{$value}'";
+            }
+        }
+
+        $logTitle = 'Cuenta Actualizada: ' . $oldAccount->bankname;
+
+        if (empty($changesSummary)) {
+            $logDetails = "Se intentó editar la cuenta '{$oldAccount->bankname}' (ID: {$id}), pero no se detectaron cambios en los campos clave.";
+        } else {
+            $logDetails = "Se editaron los siguientes campos en la cuenta '{$oldAccount->bankname}' (ID: {$id}): " . implode(', ', $changesSummary) . ".";
+        }
+
+        registrar_bitacora(
+            $logTitle,
+            'Cuentas Bancarias',
+            $logDetails,
+            $session->get('user_id')
+        );
+
+        return redirect()->to('/bank-accounts')->with('success', 'Cuenta actualizada exitosamente.');
     }
 }

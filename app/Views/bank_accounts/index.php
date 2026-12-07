@@ -94,11 +94,6 @@
                             <option value="corriente">Corriente</option>
                         </select>
                     </div>
-
-                    <div class="mb-3">
-                        <label class="form-label">Descripción</label>
-                        <textarea class="form-control" name="descripcion" required></textarea>
-                    </div>
                 </div>
 
                 <div class="modal-footer">

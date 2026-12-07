@@ -2,11 +2,11 @@
     <thead>
         <tr>
             <th class="col-1">ID</th>
-            <th class="col-3">Nombre del banco</th>
-            <th class="col-3">Numero de cuenta</th>
+            <th class="col-4">Nombre del banco</th>
+            <th class="col-4">Numero de cuenta</th>
             <th class="col-1">Tipo de cuenta</th>
             <th class="col-1">Estado</th>
-            <th class="col-1.5">Acciones</th>
+            <th class="col-1">Acciones</th>
         </tr>
     </thead>
     <tbody>

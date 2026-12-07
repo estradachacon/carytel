@@ -188,4 +188,9 @@ $routes->group('', ['filter' => 'auth'], function ($routes) {    // Grupo del Da
     $routes->post('bank-accounts/delete', 'BankAccountController::delete');
     $routes->get('bank-accounts/searchAjax', 'BankAccountController::searchAjax');
     $routes->presenter('bank-accounts', ['controller' => 'BankAccountController', 'only' => ['index', 'new', 'create', 'edit', 'update']]);
+
+    $routes->post('cards/delete', 'TarjetasCreditoController::delete');
+    $routes->get('cards/searchAjax', 'TarjetasCreditoController::searchAjax');
+    $routes->post('cards/revealSecret/(:num)', 'TarjetasCreditoController::revealSecret/$1');
+    $routes->presenter('cards', ['controller' => 'TarjetasCreditoController', 'only' => ['index', 'new', 'create', 'edit', 'update']]);
 });
