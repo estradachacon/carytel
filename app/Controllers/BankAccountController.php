@@ -86,7 +86,32 @@ class BankAccountController extends BaseController
             'errors'  => $this->bankAccountModel->errors(),
         ]);
     }
+    public function searchAjax()
+    {
+        $q = trim($this->request->getGet('q') ?? '');
+        $perPage = (int)($this->request->getGet('perPage') ?? 10);
 
+        $builder = $this->bankAccountModel;
+
+        if ($q !== '') {
+            $builder->groupStart()
+                ->like('name', $q)
+                ->orLike('id', $q)
+                ->groupEnd();
+        }
+
+        $builder->orderBy('id', 'DESC');
+
+        $accounts = $builder->paginate($perPage);
+
+        $data = [
+            'q'        => $q,
+            'accounts' => $accounts,
+            'pager'    => $builder->pager,
+        ];
+
+        return view('bank_accounts/_account_results', $data);
+    }
     public function delete($id = null)
     {
         $chk = requerirPermiso('eliminar_cuenta_bancaria');

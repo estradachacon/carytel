@@ -21,8 +21,7 @@
                         <?= statusBadge($account->is_active ? 'Activo' : 'Inactivo') ?>
                     </td>
                     <td class="text-center">
-                        <?php if ($account->id != 1): ?>
-                            <a href="<?= base_url('accounts/edit/' . $account->id) ?>" class="btn btn-sm btn-info">
+                            <a href="<?= base_url('bank-accounts/edit/' . $account->id) ?>" class="btn btn-sm btn-info">
                                 <i class="fa-solid fa-edit"></i>
                             </a>
                             <?php
@@ -40,9 +39,6 @@
                                     <i class="fa-solid fa-trash"></i>
                                 </button>
                             <?php endif; ?>
-                        <?php else: ?>
-                            <span class="badge badge-info">Este registro no se puede editar o borrar</span>
-                        <?php endif; ?>
                     </td>
 
                     </tr>

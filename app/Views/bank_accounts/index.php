@@ -114,43 +114,6 @@
 </div>
 <script>
     const accountSearchUrl = "<?= base_url('accounts-list') ?>";
-    $('#newAccountForm').on('submit', function(e) {
-        e.preventDefault(); // Evita recargar la página
-
-        $.ajax({
-            url: "/accounts-create",
-            method: "POST",
-            data: $(this).serialize(),
-            dataType: "json",
-            success: function(response) {
-
-                if (response.status === "success") {
-                    Swal.fire({
-                        icon: "success",
-                        title: "Éxito",
-                        text: response.message,
-                        confirmButtonText: "Aceptar"
-                    }).then(() => {
-                        window.location.href = "/accounts";
-                    });
-
-                } else {
-                    Swal.fire({
-                        icon: "error",
-                        title: "Error",
-                        text: response.message
-                    });
-                }
-            },
-            error: function() {
-                Swal.fire({
-                    icon: "error",
-                    title: "Error",
-                    text: "No se pudo procesar la creación de la cuenta."
-                });
-            }
-        });
-    });
 
     $(document).ready(function () {
     $('#newAccountForm').on('submit', function (e) {
@@ -184,10 +147,6 @@
                 $submitBtn.prop('disabled', true);
             },
             success: function (response) {
-                // Actualizar hash CSRF si CI4 lo devuelve en la respuesta
-                if (response.csrfHash && $('meta[name="csrf-hash"]').length) {
-                    $('meta[name="csrf-hash"]').attr('content', response.csrfHash);
-                }
 
                 if (response.status === 'success' || response.ok) {
                     const modalEl = document.getElementById('newAccountModal');
@@ -201,7 +160,14 @@
                     Swal.fire({
                         icon: 'success',
                         title: 'Guardado',
-                        text: response.message || 'Cuenta bancaria creada correctamente.'
+                        text: response.message || 'Cuenta bancaria creada correctamente.',
+                        confirmButtonText: 'Aceptar'
+                    }).then(() => {
+                        if (typeof window.refreshAccountsTable === 'function') {
+                            window.refreshAccountsTable(1);
+                        } else {
+                            window.location.reload();
+                        }
                     });
 
                     // Si usas DataTables, recarga aquí: tabla.ajax.reload(null, false);
@@ -361,6 +327,11 @@
 
         rebindEvents();
         updateClearButton(searchInput.value.trim());
+       
+        window.refreshAccountsTable = function (page = 1) {
+            const currentQuery = document.getElementById('searchInput')?.value.trim() || '';
+            loadResults(currentQuery, page);
+        };
     });
 </script>
 
