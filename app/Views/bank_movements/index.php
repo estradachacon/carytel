@@ -14,7 +14,7 @@
 <div class="row">
     <div class="col-md-12">
         <div class="card">
-            <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+            <div class="card-header d-flex flex-wrap gap-2">
                 <h4 class="header-title mb-0 me-auto">Registros bancarios</h4>
                 <?php if ($canCreate): ?>
                     <button class="btn btn-success btn-sm bm-open" data-mode="ingreso"><i class="fa-solid fa-arrow-down"></i> Ingreso</button>
@@ -135,7 +135,7 @@
 
                     <div id="bmSteps"></div>
 
-                    <div class="d-flex justify-content-between align-items-center mt-2">
+                    <div class="d-flex justify-content-between mt-2">
                         <button type="button" class="btn btn-outline-primary btn-sm" id="bmAddStep">
                             <i class="fa-solid fa-plus"></i> Agregar paso (continúa desde el destino anterior)
                         </button>
@@ -146,7 +146,7 @@
                     <div class="row g-3">
                         <div class="col-lg-7">
                             <div class="small text-muted mb-1">Recorrido</div>
-                            <div id="bmRoutePreview" class="d-flex flex-wrap align-items-center gap-1"></div>
+                            <div id="bmRoutePreview" class="d-flex flex-wrap gap-1"></div>
                         </div>
                         <div class="col-lg-5">
                             <div class="small text-muted mb-1">Efecto en saldos</div>
@@ -172,7 +172,7 @@
         <div class="bm-connector d-none"><i class="fa-solid fa-arrow-down"></i></div>
         <div class="bm-step card mb-2">
             <div class="card-body py-2">
-                <div class="d-flex align-items-center mb-2">
+                <div class="d-flex mb-2">
                     <span class="bm-step-number bg-primary text-white me-2"></span>
                     <strong class="me-auto bm-step-title">Paso</strong>
                     <button type="button" class="btn btn-sm btn-link text-danger bm-remove" title="Quitar paso"><i class="fa-solid fa-xmark"></i></button>
@@ -871,7 +871,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const acc = entities.accounts.find(a => String(a.id) === fmAccount.value);
         if (!acc) { fmList.innerHTML = ''; return; }
         const rows = activeFunds(acc).map(fu =>
-            '<li class="list-group-item d-flex align-items-center gap-2" data-id="' + fu.id + '">' +
+            '<li class="list-group-item d-flex gap-2" data-id="' + fu.id + '">' +
                 '<i class="fa-solid fa-folder text-warning"></i>' +
                 '<input type="text" class="form-control form-control-sm fm-name" maxlength="100" value="' + escHtml(fu.name) + '">' +
                 '<span class="text-nowrap small fw-semibold">' + money(fu.balance) + '</span>' +

@@ -13,7 +13,7 @@ $nextYm    = date('Y-m', strtotime($ym . '-01 +1 month'));
 $rate      = rtrim(rtrim(number_format($calc['rate'], 3), '0'), '.');
 $running   = 0.0;
 ?>
-<div class="d-flex justify-content-between align-items-center mb-2">
+<div class="d-flex justify-content-between mb-2">
     <button type="button" class="btn btn-sm btn-outline-secondary bm-interest-nav" data-account="<?= (int) $account->id ?>" data-month="<?= $prevYm ?>">
         <i class="fa-solid fa-chevron-left"></i>
     </button>

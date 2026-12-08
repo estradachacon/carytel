@@ -65,7 +65,7 @@ $special  = array_filter($accounts, fn ($a) => $a->interest || $a->goal);
             <?php $cur = $a->interest['current']; $prev = $a->interest['previous']; ?>
             <div class="col-lg-5">
                 <div class="border rounded bg-white h-100">
-                    <div class="px-3 py-2 border-bottom fw-semibold d-flex justify-content-between align-items-center">
+                    <div class="px-3 py-2 border-bottom fw-semibold d-flex justify-content-between">
                         <span><i class="fa-solid fa-percent me-1 text-success"></i> Interés · <?= esc($a->bankname) ?></span>
                         <span class="badge bg-success-subtle text-success-emphasis"><?= rtrim(rtrim(number_format((float) $a->interest_rate, 3), '0'), '.') ?>% anual</span>
                     </div>
@@ -93,7 +93,7 @@ $special  = array_filter($accounts, fn ($a) => $a->interest || $a->goal);
                                 <div class="small text-muted">Diferencia con el cálculo: <?= ($diff > 0 ? '+' : '-') . $money(abs($diff)) ?></div>
                             <?php endif; ?>
                         <?php else: ?>
-                            <div class="d-flex justify-content-between align-items-center mt-1">
+                            <div class="d-flex justify-content-between mt-1">
                                 <span class="badge bg-warning text-dark">Pendiente de registrar</span>
                                 <?php if ($canCreate && $prev['projected'] > 0): ?>
                                     <button type="button" class="btn btn-sm btn-outline-success bm-register-interest"
@@ -129,7 +129,7 @@ $special  = array_filter($accounts, fn ($a) => $a->interest || $a->goal);
             ?>
             <div class="col-lg-7">
                 <div class="border rounded bg-white h-100">
-                    <div class="px-3 py-2 border-bottom fw-semibold d-flex justify-content-between align-items-center">
+                    <div class="px-3 py-2 border-bottom fw-semibold d-flex justify-content-between">
                         <span><i class="fa-solid fa-house me-1 text-primary"></i> Meta de ahorro · <?= esc($a->bankname) ?></span>
                         <a href="<?= base_url('bank-accounts/edit/' . $a->id) ?>" class="small fw-normal">Configurar</a>
                     </div>
@@ -261,7 +261,7 @@ $special  = array_filter($accounts, fn ($a) => $a->interest || $a->goal);
                 <?php endif; ?>
                 <?php foreach ($creditCards as $c): ?>
                     <a href="#" class="list-group-item list-group-item-action entity-filter-link" data-entity="card:<?= (int) $c->id ?>">
-                        <div class="d-flex justify-content-between align-items-center">
+                        <div class="d-flex justify-content-between">
                             <div>
                                 <div class="fw-semibold"><?= esc(ucwords((string) $c->card_name)) ?> <span class="text-muted"><?= esc($last4($c->card_number)) ?></span></div>
                                 <div class="small text-muted"><?= esc($c->bank_name) ?> · <?= esc(ucfirst((string) $c->card_class)) ?></div>
