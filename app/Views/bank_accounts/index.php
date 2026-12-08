@@ -80,6 +80,11 @@
                         <input type="text" class="form-control text-uppercase" name="bank_name" required>
                     </div>
                     
+                    <div class="mb-3">
+                        <label class="form-label">Titular de la cuenta</label>
+                        <input type="text" class="form-control" name="holder_name" maxlength="150" placeholder="Nombre completo del titular" required>
+                    </div>
+
                     <!-- Numero de cuenta -->
                     <div class="mb-3">
                         <label class="form-label">Numero de Cuenta</label>
@@ -93,6 +98,10 @@
                             <option value="ahorro">Ahorro</option>
                             <option value="corriente">Corriente</option>
                         </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Descripción</label>
+                        <input type="text-area" class="form-control" name="description" placeholder="Ej: Cuenta de ahorro" required>
                     </div>
                 </div>
 
@@ -108,6 +117,44 @@
     </div>
 </div>
 <script>
+    // Copiar datos de la cuenta (funciona también en http, donde navigator.clipboard no existe)
+    function copyAccountText(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+            return navigator.clipboard.writeText(text);
+        }
+        return new Promise(function (resolve, reject) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy') ? resolve() : reject();
+            } catch (e) {
+                reject(e);
+            } finally {
+                document.body.removeChild(ta);
+            }
+        });
+    }
+
+    document.addEventListener('click', function (e) {
+        const btn = e.target.closest('.copy-account-btn');
+        if (!btn) return;
+        e.preventDefault();
+        const text = btn.dataset.copy;
+        copyAccountText(text).then(function () {
+            Swal.fire({
+                toast: true, position: 'top-end', icon: 'success',
+                title: 'Datos copiados', timer: 1500, showConfirmButton: false
+            });
+        }).catch(function () {
+            Swal.fire({ icon: 'info', title: 'Copia manual', html: '<pre class="text-start mb-0">' + $('<div>').text(text).html() + '</pre>' });
+        });
+    });
+
     const accountSearchUrl = "<?= base_url('accounts-list') ?>";
 
     $(document).ready(function () {

@@ -13,6 +13,7 @@
                         </h6>
                         <small class="text-muted">
                             <?= esc($account->bankname) ?>
+                            <?php if (!empty($account->holder_name)): ?> · <?= esc($account->holder_name) ?><?php endif; ?>
                         </small>
                     </div>
                 </div>
@@ -33,6 +34,17 @@
 
                 <!-- ACTIONS -->
                 <div class="d-flex justify-content-end mt-3 gap-2">
+                    <?php
+                    $copyText = implode("\n", array_filter([
+                        trim((string) $account->bankname),
+                        trim((string) ($account->holder_name ?? '')),
+                        strtolower((string) $account->type) === 'corriente' ? 'Cuenta Corriente' : 'Cuenta de Ahorro',
+                        trim((string) $account->account_number),
+                    ], 'strlen'));
+                    ?>
+                    <button type="button" class="btn btn-sm btn-outline-secondary copy-account-btn" data-copy="<?= esc($copyText, 'attr') ?>">
+                        <i class="fa-regular fa-copy"></i> Copiar
+                    </button>
                     <?php if ($account->id != 1): ?>
                         <a href="<?= base_url('bank-accounts/edit/' . $account->id) ?>"
                             class="btn btn-sm btn-outline-info">

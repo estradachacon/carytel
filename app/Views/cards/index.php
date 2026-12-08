@@ -157,7 +157,23 @@
                         </div>
                     </div>
 
+                    <div class="mb-3 d-none" id="linkedAccountWrap">
+                        <label class="form-label" for="bank_account_id">Cuenta bancaria asociada</label>
+                        <select name="bank_account_id" id="bank_account_id" class="form-select">
+                            <option value="">Sin asociar</option>
+                            <?php foreach (($bankAccounts ?? []) as $ba): ?>
+                                    <option value="<?= (int) $ba->id ?>"><?= esc($ba->bankname) ?> ··<?= esc(substr(preg_replace('/\D/', '', (string) $ba->account_number), -4)) ?> (<?= esc(ucfirst((string) $ba->type)) ?>)</option>
+                                <?php endforeach; ?>
+                        </select>
+                        <small class="text-muted">Los movimientos hechos con esta tarjeta de débito afectarán el saldo de esta cuenta.</small>
+                    </div>
+
                     <script>
+                        document.getElementById('card_type').addEventListener('change', function() {
+                            const isDebit = this.value === 'debito';
+                            document.getElementById('linkedAccountWrap').classList.toggle('d-none', !isDebit);
+                            if (!isDebit) document.getElementById('bank_account_id').value = '';
+                        });
                         document.getElementById('card_valid').addEventListener('input', function(e) {
                             let digits = e.target.value.replace(/\D/g, '').slice(0, 4);
 

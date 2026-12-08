@@ -14,6 +14,7 @@ class BankAccountModel extends Model
 
     protected $allowedFields = [
         'bankname',
+        'holder_name',
         'account_number',
         'type',
         'description',

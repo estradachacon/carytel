@@ -460,7 +460,7 @@
                 <?php endif; ?>
 
                 <!-- CUENTAS BANCARIAS -->
-                <?php if (tienePermiso('ver_cuentas_bancarias') || tienePermiso('ver_tarjetas')): ?>
+                <?php if (tienePermiso('ver_cuentas_bancarias') || tienePermiso('ver_tarjetas') || tienePermiso('ver_movimientos_bancarios')): ?>
                     <a class="nav-link collapsed" href="#"
                         data-bs-toggle="collapse" data-bs-target="#bank-accounts"
                         aria-expanded="false" aria-controls="bank-accounts"
@@ -531,7 +531,7 @@
     <?php endif; ?>
 
     <!-- Cuentas Bancarias -->
-    <?php if (tienePermiso('ver_cuentas_bancarias')): ?>
+    <?php if (tienePermiso('ver_cuentas_bancarias') || tienePermiso('ver_tarjetas') || tienePermiso('ver_movimientos_bancarios')): ?>
         <div class="sb-flyout" id="flyout-bank-accounts">
             <div class="sb-flyout-title">Cuentas Bancarias</div>
             <?php if (tienePermiso('ver_cuentas_bancarias')): ?>
@@ -540,6 +540,9 @@
             <?php if (tienePermiso('ver_tarjetas')): ?>
             <a class="nav-link" href="/cards">Lista de Tarjetas</a>
         <?php endif; ?>
+            <?php if (tienePermiso('ver_movimientos_bancarios')): ?>
+            <a class="nav-link" href="/bank-movements">Registros bancarios</a>
+            <?php endif; ?>
         </div>
     <?php endif; ?>
 

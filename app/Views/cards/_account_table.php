@@ -15,7 +15,14 @@
                     <td class="text-center fw-bold"><?= esc($account->id) ?></td>
                     <td><strong><?= esc($account->bank_name) ?></strong></td>
                     <td><strong><?= ucwords(esc($account->card_name)) ?></strong></td>
-                    <td class="text-center justify-content-between"><strong><?= statusBadge($account->card_type) ?> <?= statusBadge($account->card_class) ?></strong></td>
+                    <td class="text-center justify-content-between"><strong><?= statusBadge($account->card_type) ?> <?= statusBadge($account->card_class) ?></strong>
+                        <?php if (($account->card_type ?? '') === 'debito'): ?>
+                            <div class="small mt-1 <?= !empty($account->account_bank) ? 'text-muted' : 'text-warning' ?>">
+                                <i class="fa-solid fa-link"></i>
+                                <?= !empty($account->account_bank) ? esc($account->account_bank) . ' ··' . esc(substr(preg_replace('/\D/', '', (string) $account->account_number), -4)) : 'Sin cuenta asociada' ?>
+                            </div>
+                        <?php endif; ?>
+                    </td>
                     <td class="text-center">
                             <a href="<?= base_url('cards/edit/' . $account->id) ?>" class="btn btn-sm btn-info">
                                 <i class="fa-solid fa-edit"></i>

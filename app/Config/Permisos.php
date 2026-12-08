@@ -20,6 +20,9 @@ class Permisos extends BaseConfig
             'ver_tarjetas',
             'crear_tarjeta',
             'eliminar_tarjeta',
+            'ver_movimientos_bancarios',
+            'registrar_movimiento_bancario',
+            'eliminar_movimiento_bancario',
         ],
 
         'clientes' => [

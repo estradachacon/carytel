@@ -193,4 +193,12 @@ $routes->group('', ['filter' => 'auth'], function ($routes) {    // Grupo del Da
     $routes->get('cards/searchAjax', 'TarjetasCreditoController::searchAjax');
     $routes->post('cards/revealSecret/(:num)', 'TarjetasCreditoController::revealSecret/$1');
     $routes->presenter('cards', ['controller' => 'TarjetasCreditoController', 'only' => ['index', 'new', 'create', 'edit', 'update']]);
+
+    // Registros bancarios (ingresos, gastos, transferencias y movimientos de varios pasos)
+    $routes->get('bank-movements', 'BankMovementController::index');
+    $routes->get('bank-movements/searchAjax', 'BankMovementController::searchAjax');
+    $routes->get('bank-movements/summary', 'BankMovementController::summary');
+    $routes->get('bank-movements/entities', 'BankMovementController::entities');
+    $routes->post('bank-movements/create', 'BankMovementController::create');
+    $routes->post('bank-movements/delete', 'BankMovementController::delete');
 });

@@ -63,17 +63,29 @@
                                     Selecciona un tipo
                                 </option>
 
-                                <option value="Ahorro"
+                                <option value="credito"
                                     <?= $accounts->card_type == 'credito' ? 'selected' : '' ?>>
                                     Crédito
                                 </option>
 
-                                <option value="Corriente"
+                                <option value="debito"
                                     <?= $accounts->card_type == 'debito' ? 'selected' : '' ?>>
                                     Débito
                                 </option>
 
                             </select>
+                        </div>
+                        <div class="col-md-4 mb-3 <?= $accounts->card_type === 'debito' ? '' : 'd-none' ?>" id="linkedAccountWrap">
+                            <label for="bank_account_id" class="form-label">Cuenta bancaria asociada</label>
+                            <select name="bank_account_id" id="bank_account_id" class="form-select">
+                                <option value="">Sin asociar</option>
+                                <?php foreach (($bankAccounts ?? []) as $ba): ?>
+                                    <option value="<?= (int) $ba->id ?>" <?= (int) ($accounts->bank_account_id ?? 0) === (int) $ba->id ? 'selected' : '' ?>>
+                                        <?= esc($ba->bankname) ?> ··<?= esc(substr(preg_replace('/\D/', '', (string) $ba->account_number), -4)) ?> (<?= esc(ucfirst((string) $ba->type)) ?>)
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <small class="text-muted">Sus movimientos afectan el saldo de esta cuenta.</small>
                         </div>
                         <div class="col-md-3 mb-3">
                             <label for="propietary" class="form-label">Propietario</label>
@@ -143,6 +155,12 @@
 </div>
 <script>
     document.addEventListener('DOMContentLoaded', function() {
+        document.getElementById('card_type').addEventListener('change', function() {
+            const isDebit = this.value === 'debito';
+            document.getElementById('linkedAccountWrap').classList.toggle('d-none', !isDebit);
+            if (!isDebit) document.getElementById('bank_account_id').value = '';
+        });
+
         const cardId = <?= (int) $accounts->id ?>;
         const revealUrl = "<?= base_url('cards/revealSecret') ?>/" + cardId;
         let csrfName = "<?= csrf_token() ?>";

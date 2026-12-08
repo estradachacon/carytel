@@ -14,13 +14,26 @@
             <?php foreach ($accounts as $account): ?>
                 <tr>
                     <td class="text-center fw-bold"><?= esc($account->id) ?></td>
-                    <td><strong><?= esc($account->bankname) ?></strong></td>
+                    <td><strong><?= esc($account->bankname) ?></strong>
+                        <?php if (!empty($account->holder_name)): ?><div class="small text-muted"><?= esc($account->holder_name) ?></div><?php endif; ?>
+                    </td>
                     <td><strong><?= esc($account->account_number) ?></strong></td>
                     <td class="text-center"><strong><?= statusBadge($account->type) ?></strong></td>
                     <td class="text-center">
                         <?= statusBadge($account->is_active ? 'Activo' : 'Inactivo') ?>
                     </td>
-                    <td class="text-center">
+                    <td class="text-center text-nowrap">
+                            <?php
+                            $copyText = implode("\n", array_filter([
+                                trim((string) $account->bankname),
+                                trim((string) ($account->holder_name ?? '')),
+                                strtolower((string) $account->type) === 'corriente' ? 'Cuenta Corriente' : 'Cuenta de Ahorro',
+                                trim((string) $account->account_number),
+                            ], 'strlen'));
+                            ?>
+                            <button type="button" class="btn btn-sm btn-secondary copy-account-btn" data-copy="<?= esc($copyText, 'attr') ?>" title="Copiar datos de la cuenta">
+                                <i class="fa-regular fa-copy"></i>
+                            </button>
                             <a href="<?= base_url('bank-accounts/edit/' . $account->id) ?>" class="btn btn-sm btn-info">
                                 <i class="fa-solid fa-edit"></i>
                             </a>

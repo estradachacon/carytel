@@ -24,6 +24,11 @@
                                 required>
                         </div>
                         <div class="col-md-4 mb-3">
+                            <label for="holder_name" class="form-label">Titular de la cuenta</label>
+                            <input type="text" class="form-control" id="holder_name" name="holder_name" maxlength="150"
+                                value="<?= esc($accounts->holder_name ?? '') ?>" placeholder="Nombre completo del titular">
+                        </div>
+                        <div class="col-md-4 mb-3">
                             <label for="account_number" class="form-label">Número de cuenta</label>
                             <input
                                 type="text"
@@ -42,13 +47,13 @@
                                     Selecciona un tipo
                                 </option>
 
-                                <option value="Ahorro"
-                                    <?= $accounts->type == 'Ahorro' ? 'selected' : '' ?>>
+                                <option value="ahorro"
+                                    <?= strtolower((string) $accounts->type) == 'ahorro' ? 'selected' : '' ?>>
                                     Ahorro
                                 </option>
 
-                                <option value="Corriente"
-                                    <?= $accounts->type == 'Corriente' ? 'selected' : '' ?>>
+                                <option value="corriente"
+                                    <?= strtolower((string) $accounts->type) == 'corriente' ? 'selected' : '' ?>>
                                     Corriente
                                 </option>
 

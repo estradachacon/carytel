@@ -21,5 +21,6 @@ class TarjetasCreditoModel extends Model
         'card_valid',
         'card_sec',
         'card_class',
+        'bank_account_id',
     ];
 }

@@ -26,7 +26,7 @@ class BankAccountController extends BaseController
         $perPage = max(1, intval($this->request->getGet('perPage') ?? 10));
 
         $builder = $this->bankAccountModel
-            ->select('id, bankname, account_number, type, description, is_active, created_at, updated_at, deleted_at');
+            ->select('id, bankname, holder_name, account_number, type, description, is_active, created_at, updated_at, deleted_at');
 
         if ($q !== '') {
             $builder = $builder
@@ -68,8 +68,9 @@ class BankAccountController extends BaseController
         $data = [
             'account_number' => $this->request->getPost('account_number'),
             'bankname'       => strtoupper(trim((string) $this->request->getPost('bank_name'))),
+            'holder_name'    => trim((string) $this->request->getPost('holder_name')),
             'type'           => $this->request->getPost('account_type'),
-            'description'    => $this->request->getPost('descripcion'),
+            'description'    => $this->request->getPost('description'),
             'is_active'      => 1,
         ];
 
@@ -123,12 +124,6 @@ class BankAccountController extends BaseController
         }
 
         $id = (int) $this->request->getPost('id');
-        if ($id === 1) {
-            return $this->response->setStatusCode(403)->setJSON([
-                'status'  => 'error',
-                'message' => 'No se puede eliminar esta cuenta bancaria.',
-            ]);
-        }
 
         if ($this->bankAccountModel->delete($id)) {
             return $this->response->setJSON([
@@ -166,6 +161,7 @@ class BankAccountController extends BaseController
         // 1. Obtener los datos nuevos del formulario
         $newData = [
             'bankname'        => $this->request->getPost('bankname'),
+            'holder_name' => trim((string) $this->request->getPost('holder_name')),
             'description' => $this->request->getPost('description'),
             'type'        => $this->request->getPost('type'),
             'account_number' => $this->request->getPost('account_number'),

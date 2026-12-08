@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Controllers\BaseController;
 use CodeIgniter\HTTP\ResponseInterface;
 use App\Models\TarjetasCreditoModel;
+use App\Models\BankAccountModel;
 
 class TarjetasCreditoController extends BaseController
 {
@@ -26,14 +27,15 @@ class TarjetasCreditoController extends BaseController
         $perPage = max(1, intval($this->request->getGet('perPage') ?? 10));
 
         $builder = $this->tarjetasCreditoModel
-            ->select('id, bank_name, card_name, propietary, card_type, card_number, card_valid, card_sec, created_at, updated_at, card_class, deleted_at');
+            ->select('cards.id, bank_name, card_name, propietary, card_type, card_number, card_valid, card_sec, cards.created_at, cards.updated_at, card_class, cards.deleted_at, cards.bank_account_id, ba.bankname AS account_bank, ba.account_number AS account_number')
+            ->join('bank_accounts ba', 'ba.id = cards.bank_account_id', 'left');
 
         if ($q !== '') {
             $builder = $builder
                 ->groupStart()
                 ->like('bank_name', $q)
                 ->orLike('card_number', $q)
-                ->orLike('id', $q)
+                ->orLike('cards.id', $q)
                 ->orLike('propietary', $q)
                 ->orLike('card_type', $q)
                 ->orLike('card_class', $q)
@@ -50,6 +52,7 @@ class TarjetasCreditoController extends BaseController
             'perPage'  => $perPage,
             'cards'    => $builder->paginate($perPage),
             'pager'    => $builder->pager,
+            'bankAccounts' => $this->bankAccountsList(),
         ];
 
         return view('cards/index', $data);
@@ -77,6 +80,7 @@ class TarjetasCreditoController extends BaseController
             'card_valid' => $this->request->getPost('card_valid'),
             'card_sec' => $this->request->getPost('card_sec'),
             'card_class' => $this->request->getPost('card_class'),
+            'bank_account_id' => $this->linkedAccountId($this->request->getPost('card_type'), $this->request->getPost('bank_account_id')),
         ];
 
         if ($this->tarjetasCreditoModel->insert($data)) {
@@ -98,16 +102,17 @@ class TarjetasCreditoController extends BaseController
         $perPage = (int)($this->request->getGet('perPage') ?? 10);
 
         $builder = $this->tarjetasCreditoModel
-            ->select('id, bank_name, card_name, propietary, card_type, card_number, card_valid, card_sec, card_class, created_at, updated_at, deleted_at');
+            ->select('cards.id, bank_name, card_name, propietary, card_type, card_number, card_valid, card_sec, card_class, cards.created_at, cards.updated_at, cards.deleted_at, cards.bank_account_id, ba.bankname AS account_bank, ba.account_number AS account_number')
+            ->join('bank_accounts ba', 'ba.id = cards.bank_account_id', 'left');
 
         if ($q !== '') {
             $builder->groupStart()
                 ->like('bank_name', $q)
-                ->orLike('id', $q)
+                ->orLike('cards.id', $q)
                 ->groupEnd();
         }
 
-        $builder->orderBy('id', 'ASC');
+        $builder->orderBy('cards.id', 'ASC');
 
         $accounts = $builder->paginate($perPage);
 
@@ -162,7 +167,8 @@ class TarjetasCreditoController extends BaseController
         }
 
         $data = [
-            'accounts' => $account,
+            'accounts'     => $account,
+            'bankAccounts' => $this->bankAccountsList(),
         ];
 
         return view('cards/edit', $data);
@@ -218,6 +224,15 @@ class TarjetasCreditoController extends BaseController
             }
         }
 
+        // Cuenta bancaria asociada (solo aplica a tarjetas de débito)
+        $finalType   = $updateData['card_type'] ?? $oldAccount->card_type;
+        $newLinked   = $this->linkedAccountId($finalType, $post['bank_account_id'] ?? null);
+        $oldLinked   = $oldAccount->bank_account_id ? (int) $oldAccount->bank_account_id : null;
+        if ($newLinked !== $oldLinked) {
+            $updateData['bank_account_id'] = $newLinked;
+            $changesSummary[] = "Cuenta asociada de '" . ($oldLinked ?? 'ninguna') . "' a '" . ($newLinked ?? 'ninguna') . "'";
+        }
+
         if (!empty($updateData)) {
             $tarjetasCreditoModel->update($id, $updateData);
         }
@@ -239,6 +254,26 @@ class TarjetasCreditoController extends BaseController
         );
 
         return redirect()->to('/cards')->with('success', 'Tarjeta actualizada exitosamente.');
+    }
+
+    /** Cuentas bancarias disponibles para asociar a tarjetas de débito. */
+    private function bankAccountsList(): array
+    {
+        return (new BankAccountModel())
+            ->select('id, bankname, account_number, type, is_active')
+            ->where('deleted_at', null)
+            ->orderBy('bankname')
+            ->findAll();
+    }
+
+    /** Solo las tarjetas de débito llevan cuenta asociada; devuelve el id válido o null. */
+    private function linkedAccountId($cardType, $accountId): ?int
+    {
+        if ($cardType !== 'debito' || empty($accountId) || !ctype_digit((string) $accountId)) {
+            return null;
+        }
+
+        return (new BankAccountModel())->find((int) $accountId) ? (int) $accountId : null;
     }
 
     public function revealSecret($id)
