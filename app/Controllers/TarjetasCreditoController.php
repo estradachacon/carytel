@@ -277,7 +277,7 @@ class TarjetasCreditoController extends BaseController
         $field     = (string) $this->request->getPost('field');
 
         $allowedFields = ['card_valid', 'card_sec'];
-        $expectedKey   = '1234'; // cámbiala por tu clave o léela de .env / config
+        $expectedKey   = '049534931'; // cámbiala por tu clave o léela de .env / config
 
         if (!in_array($field, $allowedFields, true)) {
             return $this->response->setStatusCode(400)->setJSON([
