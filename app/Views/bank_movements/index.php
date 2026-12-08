@@ -21,6 +21,7 @@
                     <button class="btn btn-danger btn-sm bm-open" data-mode="gasto"><i class="fa-solid fa-arrow-up"></i> Gasto</button>
                     <button class="btn btn-primary btn-sm bm-open" data-mode="transferencia"><i class="fa-solid fa-right-left"></i> Transferencia</button>
                     <button class="btn btn-warning btn-sm bm-open" data-mode="multiple"><i class="fa-solid fa-route"></i> Movimiento múltiple</button>
+                    <button class="btn btn-info btn-sm bm-open-reparto"><i class="fa-solid fa-shuffle"></i> Repartir en controles</button>
                 <?php endif; ?>
             </div>
             <div class="card-body">
@@ -51,6 +52,9 @@
                                     <optgroup label="<?= $gLabel ?>">
                                         <?php foreach ($entities[$g] as $o): ?>
                                             <option value="<?= esc($o['value']) ?>" <?= $filters['entity'] === $o['value'] ? 'selected' : '' ?>><?= esc($o['label']) ?></option>
+                                            <?php foreach ($o['funds'] ?? [] as $fu): ?>
+                                                <option value="fund:<?= (int) $fu['id'] ?>" <?= $filters['entity'] === 'fund:' . $fu['id'] ? 'selected' : '' ?>>&nbsp;&nbsp;&nbsp;↳ <?= esc($fu['name']) ?></option>
+                                            <?php endforeach; ?>
                                         <?php endforeach; ?>
                                     </optgroup>
                                 <?php endif; ?>
@@ -65,6 +69,7 @@
                             <option value="gasto">Gasto</option>
                             <option value="transferencia">Transferencia</option>
                             <option value="multiple">Múltiple</option>
+                            <option value="reparto">Reparto</option>
                         </select>
                     </div>
                     <div class="col-6 col-md-1">
@@ -176,10 +181,18 @@
                     <div class="col-md-4">
                         <label class="form-label small mb-1">Sale de</label>
                         <select class="form-select form-select-sm bm-from"></select>
+                        <div class="input-group input-group-sm mt-1 d-none bm-from-fund-wrap">
+                            <span class="input-group-text"><i class="fa-solid fa-folder text-warning"></i></span>
+                            <select class="form-select bm-from-fund" title="Control del que sale"></select>
+                        </div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small mb-1">Llega a</label>
                         <select class="form-select form-select-sm bm-to"></select>
+                        <div class="input-group input-group-sm mt-1 d-none bm-to-fund-wrap">
+                            <span class="input-group-text"><i class="fa-solid fa-folder text-warning"></i></span>
+                            <select class="form-select bm-to-fund" title="Control al que llega"></select>
+                        </div>
                     </div>
                     <div class="col-6 col-md-2">
                         <label class="form-label small mb-1">Monto</label>
@@ -208,7 +221,98 @@
         </div>
     </div>
 </template>
+
+<!-- Modal: administrar controles de una cuenta -->
+<div class="modal fade" id="fundsModal" tabindex="-1" aria-labelledby="fundsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="fundsModalLabel">Controles de la cuenta</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label small mb-1" for="fmAccount">Cuenta</label>
+                <select id="fmAccount" class="form-select form-select-sm mb-3"></select>
+                <p class="small text-muted mb-2">
+                    Un control es una parte del dinero de la cuenta con un propósito (casa, emergencia, viaje…).
+                    El dinero que no está en ningún control aparece como "Sin asignar".
+                </p>
+                <ul class="list-group mb-3" id="fmList"></ul>
+                <form id="fmNewForm" class="input-group input-group-sm" autocomplete="off">
+                    <input type="text" id="fmNewName" class="form-control" maxlength="100" placeholder="Nombre del nuevo control">
+                    <button class="btn btn-success" type="submit"><i class="fa-solid fa-plus"></i> Agregar</button>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: repartir dinero entre controles de una cuenta -->
+<div class="modal fade" id="repartoModal" tabindex="-1" aria-labelledby="repartoModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="repartoModalLabel">Repartir entre controles</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="repartoForm" autocomplete="off" novalidate>
+                <div class="modal-body">
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-5">
+                            <label class="form-label small mb-1" for="rpAccount">Cuenta</label>
+                            <select id="rpAccount" class="form-select form-select-sm"></select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small mb-1" for="rpSource">Tomar de</label>
+                            <select id="rpSource" class="form-select form-select-sm"></select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small mb-1" for="rpDate">Fecha</label>
+                            <input type="date" id="rpDate" class="form-control form-control-sm">
+                        </div>
+                    </div>
+                    <div class="small text-muted mb-2">
+                        Mover dinero entre controles no cambia el saldo del banco; solo cambia cómo está repartido.
+                    </div>
+                    <table class="table table-sm align-middle mb-2">
+                        <thead><tr><th>Control</th><th class="text-end">Saldo actual</th><th style="width: 160px">Asignar</th><th class="text-end">Quedará</th></tr></thead>
+                        <tbody id="rpRows"></tbody>
+                    </table>
+                    <div class="d-flex justify-content-between border-top pt-2">
+                        <span>Disponible en el origen: <strong id="rpAvailable">$0.00</strong></span>
+                        <span>Total a repartir: <strong id="rpTotal">$0.00</strong></span>
+                        <span>Quedará en el origen: <strong id="rpRemain">$0.00</strong></span>
+                    </div>
+                    <div class="mt-3">
+                        <label class="form-label small mb-1" for="rpDescription">Descripción</label>
+                        <input type="text" id="rpDescription" class="form-control form-control-sm" maxlength="255" placeholder="Reparto entre controles">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success"><i class="fa-solid fa-check"></i> Guardar reparto</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 <?php endif; ?>
+
+<!-- Modal: cálculo de interés día por día -->
+<div class="modal fade" id="interestModal" tabindex="-1" aria-labelledby="interestModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="interestModalLabel">Cálculo de interés</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="interestBody"></div>
+        </div>
+    </div>
+</div>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -218,6 +322,9 @@ document.addEventListener('DOMContentLoaded', function () {
         entities: '<?= base_url('bank-movements/entities') ?>',
         create:   '<?= base_url('bank-movements/create') ?>',
         remove:   '<?= base_url('bank-movements/delete') ?>',
+        interest: '<?= base_url('bank-movements/interest') ?>',
+        fundSave: '<?= base_url('bank-movements/funds/save') ?>',
+        fundDel:  '<?= base_url('bank-movements/funds/delete') ?>',
     };
     const csrfHeader  = document.querySelector('meta[name="csrf-header"]')?.content;
     const csrfToken   = document.querySelector('meta[name="csrf-token"]')?.content;
@@ -344,6 +451,30 @@ document.addEventListener('DOMContentLoaded', function () {
     bindResults();
     bindSummary();
 
+    // ---------------- Cálculo de interés día por día ----------------
+    const interestModalEl = document.getElementById('interestModal');
+    const interestModal   = new bootstrap.Modal(interestModalEl);
+    const interestBody    = document.getElementById('interestBody');
+
+    function loadInterest(account, month) {
+        interestBody.innerHTML = '<div class="text-center py-4"><i class="fa fa-spinner fa-spin"></i></div>';
+        fetch(urls.interest + '?' + new URLSearchParams({ account, month }), { headers: headers() })
+            .then(r => r.text())
+            .then(html => { interestBody.innerHTML = html; })
+            .catch(() => { interestBody.innerHTML = '<div class="alert alert-danger">No se pudo cargar el cálculo.</div>'; });
+    }
+
+    summaryContainer.addEventListener('click', e => {
+        const btn = e.target.closest('.bm-interest-detail');
+        if (!btn) return;
+        loadInterest(btn.dataset.account, btn.dataset.month);
+        interestModal.show();
+    });
+    interestBody.addEventListener('click', e => {
+        const btn = e.target.closest('.bm-interest-nav');
+        if (btn) loadInterest(btn.dataset.account, btn.dataset.month);
+    });
+
     // ---------------- Modal de movimiento ----------------
     const modalEl = document.getElementById('movementModal');
     if (!modalEl) return;
@@ -372,6 +503,10 @@ document.addEventListener('DOMContentLoaded', function () {
     function labelOf(value) {
         if (value === 'external') return 'Ingreso externo';
         if (value === 'expense') return 'Gasto';
+        if (value && value.includes('#')) {
+            const [acc, fund] = value.split('#');
+            return labelOf(acc) + ' · ' + fundName(acc, fund);
+        }
         for (const g of ['accounts', 'credit', 'debit']) {
             const o = (entities[g] || []).find(x => x.value === value);
             if (o) return o.label;
@@ -383,6 +518,47 @@ document.addEventListener('DOMContentLoaded', function () {
     function balanceKey(value) {
         const d = (entities.debit || []).find(x => x.value === value);
         return d && d.account ? d.account : value;
+    }
+
+    // Cuenta (con sus controles) que afecta un origen/destino; null si no es cuenta
+    function accountOf(value) {
+        const key = balanceKey(value);
+        return (entities.accounts || []).find(a => a.value === key) || null;
+    }
+
+    function activeFunds(acc) { return acc ? acc.funds.filter(f => !f.archived) : []; }
+
+    function fundName(accValue, fundId) {
+        if (!fundId || fundId === '0') return 'Sin asignar';
+        const acc = accountOf(accValue);
+        const fu = acc && acc.funds.find(f => String(f.id) === String(fundId));
+        return fu ? fu.name : 'Control #' + fundId;
+    }
+
+    // Clave de saldo incluyendo el control cuando la cuenta tiene controles
+    function fundKey(value, fund) {
+        const acc = accountOf(value);
+        if (!acc || !acc.funds.length) return balanceKey(value);
+        return acc.value + '#' + (fund || '0');
+    }
+
+    function fillFund(node, side, selected) {
+        const value = node.querySelector('.bm-' + side).value;
+        const wrap  = node.querySelector('.bm-' + side + '-fund-wrap');
+        const sel   = node.querySelector('.bm-' + side + '-fund');
+        const acc   = accountOf(value);
+        const list  = activeFunds(acc);
+        if (selected === undefined) selected = sel.value;
+
+        if (!list.length) {
+            wrap.classList.add('d-none');
+            sel.innerHTML = '';
+            return;
+        }
+        sel.innerHTML = '<option value="">Sin asignar (' + money(acc.unassigned) + ')</option>' +
+            list.map(f => '<option value="' + f.id + '">' + escHtml(f.name) + ' (' + money(f.balance) + ')</option>').join('');
+        sel.value = list.some(f => String(f.id) === String(selected)) ? String(selected) : '';
+        wrap.classList.remove('d-none');
     }
 
     function buildOptions(select, side, selected) {
@@ -419,11 +595,17 @@ document.addEventListener('DOMContentLoaded', function () {
         buildOptions(node.querySelector('.bm-from'), 'from', prefill.from);
         buildOptions(node.querySelector('.bm-to'), 'to', prefill.to);
         if (prefill.amount) node.querySelector('.bm-amount').value = prefill.amount;
+        if (prefill.category) node.querySelector('.bm-category').value = prefill.category;
+        if (prefill.concept) node.querySelector('.bm-concept').value = prefill.concept;
 
         node.querySelector('.bm-remove').addEventListener('click', () => { node.remove(); refresh(); });
         node.querySelectorAll('input').forEach(el => el.addEventListener('input', refresh));
+        node.querySelector('.bm-from').addEventListener('change', () => fillFund(node, 'from', ''));
+        node.querySelector('.bm-to').addEventListener('change', () => fillFund(node, 'to', ''));
         node.querySelectorAll('select').forEach(el => el.addEventListener('change', refresh));
         applyLocks();
+        fillFund(node, 'from', prefill.fromFund || '');
+        fillFund(node, 'to', prefill.toFund || '');
         refresh();
         return node;
     }
@@ -439,6 +621,8 @@ document.addEventListener('DOMContentLoaded', function () {
             to.disabled = false;
             if (mode === 'ingreso') { from.value = 'external'; from.disabled = true; }
             if (mode === 'gasto')   { to.value = 'expense'; to.disabled = true; }
+            fillFund(node, 'from');
+            fillFund(node, 'to');
         });
     }
 
@@ -486,6 +670,8 @@ document.addEventListener('DOMContentLoaded', function () {
         return steps().map(node => ({
             from: node.querySelector('.bm-from').value,
             to: node.querySelector('.bm-to').value,
+            from_fund: node.querySelector('.bm-from-fund').value,
+            to_fund: node.querySelector('.bm-to-fund').value,
             amount: node.querySelector('.bm-amount').value,
             fee: node.querySelector('.bm-fee').value,
             category: node.querySelector('.bm-category').value.trim(),
@@ -497,15 +683,19 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function renderPreview() {
         const data = collect();
-        const chip = value => {
+        const chip = (value, fund) => {
             const cls = value === 'external' ? 'bg-success' : value === 'expense' ? 'bg-danger' : value ? 'bg-secondary' : 'bg-light text-muted border';
-            return '<span class="badge ' + cls + '">' + escHtml(value ? labelOf(value) : '?') + '</span>';
+            let label = value ? labelOf(value) : '?';
+            const acc = value ? accountOf(value) : null;
+            if (acc && acc.funds.length) label += ' · ' + fundName(acc.value, fund);
+            return '<span class="badge ' + cls + '">' + escHtml(label) + '</span>';
         };
         const arrow = amt => '<span class="text-muted small mx-1">— ' + (amt > 0 ? money(amt) : '') + ' →</span>';
         let html = '';
         data.forEach((s, i) => {
-            if (i === 0 || data[i - 1].to !== s.from) html += (i ? '<span class="text-muted mx-1">|</span>' : '') + chip(s.from);
-            html += arrow(parseFloat(s.amount) || 0) + chip(s.to);
+            const prev = data[i - 1];
+            if (i === 0 || prev.to !== s.from || prev.to_fund !== s.from_fund) html += (i ? '<span class="text-muted mx-1">|</span>' : '') + chip(s.from, s.from_fund);
+            html += arrow(parseFloat(s.amount) || 0) + chip(s.to, s.to_fund);
         });
         document.getElementById('bmRoutePreview').innerHTML = html;
 
@@ -515,8 +705,8 @@ document.addEventListener('DOMContentLoaded', function () {
         let income = 0, expense = 0;
         data.forEach(s => {
             const amt = parseFloat(s.amount) || 0, fee = parseFloat(s.fee) || 0;
-            add(balanceKey(s.from), -amt - fee);
-            add(balanceKey(s.to), amt);
+            add(fundKey(s.from, s.from_fund), -amt - fee);
+            add(fundKey(s.to, s.to_fund), amt);
             if (s.from === 'external') income += amt;
             if (s.to === 'expense') expense += amt;
             expense += fee;
@@ -534,7 +724,10 @@ document.addEventListener('DOMContentLoaded', function () {
         const prefill = {};
         if (prev) {
             const prevTo = prev.querySelector('.bm-to').value;
-            if (prevTo && prevTo !== 'expense') prefill.from = prevTo;
+            if (prevTo && prevTo !== 'expense') {
+                prefill.from = prevTo;
+                prefill.fromFund = prev.querySelector('.bm-to-fund').value;
+            }
             prefill.amount = prev.querySelector('.bm-amount').value;
         }
         if (mode !== 'multiple') setMode('multiple', false);
@@ -547,25 +740,71 @@ document.addEventListener('DOMContentLoaded', function () {
         setMode(r.value, steps().length === 0);
     }));
 
-    function openModal(newMode) {
-        form.reset();
+    function todayStr() {
         const now = new Date();
-        document.getElementById('bmDate').value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-        stepsBox.innerHTML = '';
-        setMode(newMode, true);
-        modal.show();
+        return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    }
 
-        // Refrescar cuentas / tarjetas / categorías por si cambiaron en otra pestaña
-        fetch(urls.entities, { headers: headers() }).then(r => r.json()).then(d => {
+    // Refresca cuentas / tarjetas / controles / categorías desde el servidor
+    function reloadEntities() {
+        return fetch(urls.entities, { headers: headers() }).then(r => r.json()).then(d => {
             if (d.status !== 'success') return;
             entities = d.entities;
             document.getElementById('bmCategories').innerHTML = d.categories.map(c => '<option value="' + escHtml(c) + '">').join('');
-            applyLocks();
-            refresh();
+            rebuildEntityFilter();
         }).catch(() => {});
     }
 
+    function rebuildEntityFilter() {
+        const current = f.entity.value;
+        const opt = (v, l) => '<option value="' + escHtml(v) + '">' + escHtml(l) + '</option>';
+        let html = '<option value="">Todas</option>';
+        if (entities.accounts.length) {
+            html += '<optgroup label="Cuentas">';
+            entities.accounts.forEach(a => {
+                html += opt(a.value, a.label);
+                a.funds.forEach(fu => { html += '<option value="fund:' + fu.id + '">&nbsp;&nbsp;&nbsp;↳ ' + escHtml(fu.name) + '</option>'; });
+            });
+            html += '</optgroup>';
+        }
+        if (entities.credit.length) html += '<optgroup label="Tarjetas de crédito">' + entities.credit.map(o => opt(o.value, o.label)).join('') + '</optgroup>';
+        if (entities.debit.length) html += '<optgroup label="Tarjetas de débito">' + entities.debit.map(o => opt(o.value, o.label)).join('') + '</optgroup>';
+        f.entity.innerHTML = html;
+        f.entity.value = current;
+        if (f.entity.value !== current) f.entity.value = '';
+    }
+
+    /**
+     * prefill (opcional): { date, description, step: { from, to, toFund, amount, category, concept } }
+     */
+    function openModal(newMode, prefill = null) {
+        form.reset();
+        document.getElementById('bmDate').value = (prefill && prefill.date) || todayStr();
+        document.getElementById('bmDescription').value = (prefill && prefill.description) || '';
+        stepsBox.innerHTML = '';
+        if (prefill && prefill.step) {
+            setMode(newMode, false);
+            addStep(prefill.step);
+        } else {
+            setMode(newMode, true);
+        }
+        modal.show();
+
+        reloadEntities().then(() => { applyLocks(); refresh(); });
+    }
+
     document.querySelectorAll('.bm-open').forEach(btn => btn.addEventListener('click', () => openModal(btn.dataset.mode)));
+
+    // Registrar la capitalización de interés del mes anterior (precargada; el usuario confirma)
+    summaryContainer.addEventListener('click', e => {
+        const btn = e.target.closest('.bm-register-interest');
+        if (!btn) return;
+        openModal('ingreso', {
+            date: btn.dataset.date,
+            description: 'Interés capitalizado de ' + btn.dataset.month,
+            step: { from: 'external', to: btn.dataset.account, amount: btn.dataset.amount, category: 'Intereses', concept: 'Capitalización de ' + btn.dataset.month },
+        });
+    });
 
     form.addEventListener('submit', function (e) {
         e.preventDefault();
@@ -578,8 +817,8 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!(parseFloat(s.amount) > 0)) {
                 return Swal.fire({ icon: 'warning', title: 'Monto inválido', text: n + 'el monto debe ser mayor a cero.' });
             }
-            if (s.from !== 'external' && balanceKey(s.from) === balanceKey(s.to)) {
-                return Swal.fire({ icon: 'warning', title: 'Origen y destino iguales', text: n + 'el origen y el destino afectan la misma cuenta.' });
+            if (s.from !== 'external' && fundKey(s.from, s.from_fund) === fundKey(s.to, s.to_fund)) {
+                return Swal.fire({ icon: 'warning', title: 'Origen y destino iguales', text: n + 'el origen y el destino son la misma cuenta y el mismo control.' });
             }
         }
 
@@ -600,12 +839,227 @@ document.addEventListener('DOMContentLoaded', function () {
                 modal.hide();
                 Swal.fire({ icon: 'success', title: 'Guardado', text: data.message, timer: 1800, showConfirmButton: false });
                 reloadAll(1);
+                reloadEntities();
             } else {
                 Swal.fire({ icon: 'error', title: 'No se guardó', text: data.message || 'Revisa los datos.' });
             }
         })
         .catch(() => Swal.fire({ icon: 'error', title: 'Error', text: 'No se pudo comunicar con el servidor.' }))
         .finally(() => { btn.disabled = false; });
+    });
+
+    function postForm(url, params) {
+        return fetch(url, {
+            method: 'POST',
+            headers: headers({ 'Content-Type': 'application/x-www-form-urlencoded' }),
+            body: new URLSearchParams(params)
+        }).then(async r => ({ ok: r.ok, data: await r.json() }));
+    }
+
+    function accountSelectOptions(select, selected) {
+        select.innerHTML = entities.accounts.map(a =>
+            '<option value="' + a.id + '">' + escHtml(a.label) + ' — ' + money(a.balance) + '</option>').join('');
+        if (selected) select.value = String(selected);
+    }
+
+    // ---------------- Administrar controles ----------------
+    const fundsModal = new bootstrap.Modal(document.getElementById('fundsModal'));
+    const fmAccount  = document.getElementById('fmAccount');
+    const fmList     = document.getElementById('fmList');
+
+    function renderFunds() {
+        const acc = entities.accounts.find(a => String(a.id) === fmAccount.value);
+        if (!acc) { fmList.innerHTML = ''; return; }
+        const rows = activeFunds(acc).map(fu =>
+            '<li class="list-group-item d-flex align-items-center gap-2" data-id="' + fu.id + '">' +
+                '<i class="fa-solid fa-folder text-warning"></i>' +
+                '<input type="text" class="form-control form-control-sm fm-name" maxlength="100" value="' + escHtml(fu.name) + '">' +
+                '<span class="text-nowrap small fw-semibold">' + money(fu.balance) + '</span>' +
+                '<button type="button" class="btn btn-sm btn-outline-success fm-save" title="Guardar nombre"><i class="fa-solid fa-check"></i></button>' +
+                '<button type="button" class="btn btn-sm btn-outline-danger fm-del" title="Eliminar"><i class="fa-solid fa-trash"></i></button>' +
+            '</li>');
+        rows.push('<li class="list-group-item d-flex justify-content-between text-muted small">' +
+            '<span><i class="fa-regular fa-folder me-1"></i>Sin asignar</span><strong>' + money(acc.unassigned) + '</strong></li>');
+        fmList.innerHTML = rows.join('');
+    }
+
+    function afterFundChange(message) {
+        Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: message, timer: 1500, showConfirmButton: false });
+        reloadEntities().then(renderFunds);
+        loadSummary();
+    }
+
+    function openFunds(accountId) {
+        accountSelectOptions(fmAccount, accountId);
+        renderFunds();
+        fundsModal.show();
+        reloadEntities().then(() => { accountSelectOptions(fmAccount, accountId || fmAccount.value); renderFunds(); });
+    }
+
+    fmAccount.addEventListener('change', renderFunds);
+
+    document.getElementById('fmNewForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const input = document.getElementById('fmNewName');
+        const name = input.value.trim();
+        if (!name) return;
+        postForm(urls.fundSave, { bank_account_id: fmAccount.value, name }).then(({ ok, data }) => {
+            if (ok && data.status === 'success') { input.value = ''; afterFundChange(data.message); }
+            else Swal.fire({ icon: 'error', title: 'No se guardó', text: data.message });
+        });
+    });
+
+    fmList.addEventListener('click', e => {
+        const li = e.target.closest('li[data-id]');
+        if (!li) return;
+        const id = li.dataset.id;
+        if (e.target.closest('.fm-save')) {
+            postForm(urls.fundSave, { id, name: li.querySelector('.fm-name').value.trim() }).then(({ ok, data }) => {
+                if (ok && data.status === 'success') afterFundChange(data.message);
+                else Swal.fire({ icon: 'error', title: 'No se guardó', text: data.message });
+            });
+        }
+        if (e.target.closest('.fm-del')) {
+            Swal.fire({
+                title: '¿Eliminar el control "' + li.querySelector('.fm-name').value + '"?',
+                text: 'Debe estar en $0.00. El historial de movimientos se conserva.',
+                icon: 'warning', showCancelButton: true, confirmButtonColor: '#d33',
+                confirmButtonText: 'Sí, eliminar', cancelButtonText: 'Cancelar'
+            }).then(res => {
+                if (!res.isConfirmed) return;
+                postForm(urls.fundDel, { id }).then(({ ok, data }) => {
+                    if (ok && data.status === 'success') afterFundChange(data.message);
+                    else Swal.fire({ icon: 'error', title: 'No se eliminó', text: data.message });
+                });
+            });
+        }
+    });
+
+    // ---------------- Repartir entre controles ----------------
+    const repartoModal = new bootstrap.Modal(document.getElementById('repartoModal'));
+    const rpAccount = document.getElementById('rpAccount');
+    const rpSource  = document.getElementById('rpSource');
+    const rpRows    = document.getElementById('rpRows');
+
+    function rpAcc() { return entities.accounts.find(a => String(a.id) === rpAccount.value); }
+
+    function rpSourceBalance(acc) {
+        if (!rpSource.value) return acc.unassigned;
+        const fu = acc.funds.find(x => String(x.id) === rpSource.value);
+        return fu ? fu.balance : 0;
+    }
+
+    function renderReparto() {
+        const acc = rpAcc();
+        if (!acc) { rpRows.innerHTML = ''; return; }
+        const keep = rpSource.value;
+        rpSource.innerHTML = '<option value="">Sin asignar (' + money(acc.unassigned) + ')</option>' +
+            activeFunds(acc).map(fu => '<option value="' + fu.id + '">' + escHtml(fu.name) + ' (' + money(fu.balance) + ')</option>').join('');
+        rpSource.value = keep;
+        if (rpSource.value !== keep) rpSource.value = '';
+
+        const targets = [{ id: '', name: 'Sin asignar', balance: acc.unassigned }].concat(activeFunds(acc))
+            .filter(t => String(t.id) !== rpSource.value);
+        rpRows.innerHTML = targets.map(t =>
+            '<tr data-fund="' + t.id + '">' +
+                '<td>' + (t.id ? '<i class="fa-solid fa-folder text-warning me-1"></i>' : '<i class="fa-regular fa-folder me-1"></i>') + escHtml(t.name) + '</td>' +
+                '<td class="text-end">' + money(t.balance) + '</td>' +
+                '<td><div class="input-group input-group-sm"><span class="input-group-text">$</span>' +
+                    '<input type="number" class="form-control rp-amount" min="0" step="0.01" placeholder="0.00"></div></td>' +
+                '<td class="text-end rp-after" data-base="' + t.balance + '">' + money(t.balance) + '</td>' +
+            '</tr>').join('');
+        updateRepartoTotals();
+    }
+
+    function updateRepartoTotals() {
+        const acc = rpAcc();
+        if (!acc) return;
+        let total = 0;
+        rpRows.querySelectorAll('tr').forEach(tr => {
+            const v = parseFloat(tr.querySelector('.rp-amount').value) || 0;
+            total += v;
+            const after = tr.querySelector('.rp-after');
+            after.textContent = money(parseFloat(after.dataset.base) + v);
+        });
+        const available = rpSourceBalance(acc);
+        const remain = Math.round((available - total) * 100) / 100;
+        document.getElementById('rpAvailable').textContent = money(available);
+        document.getElementById('rpTotal').textContent = money(total);
+        const remainEl = document.getElementById('rpRemain');
+        remainEl.textContent = money(remain);
+        remainEl.classList.toggle('text-danger', remain < 0);
+    }
+
+    function openReparto(accountId) {
+        const withFunds = entities.accounts.filter(a => activeFunds(a).length);
+        document.getElementById('repartoForm').reset();
+        document.getElementById('rpDate').value = todayStr();
+        rpSource.value = '';
+        accountSelectOptions(rpAccount, accountId || (withFunds[0] && withFunds[0].id));
+        renderReparto();
+        repartoModal.show();
+        reloadEntities().then(() => { accountSelectOptions(rpAccount, accountId || rpAccount.value); renderReparto(); });
+    }
+
+    rpAccount.addEventListener('change', () => { rpSource.value = ''; renderReparto(); });
+    rpSource.addEventListener('change', renderReparto);
+    rpRows.addEventListener('input', updateRepartoTotals);
+
+    document.getElementById('repartoForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const acc = rpAcc();
+        if (!acc) return;
+        if (!activeFunds(acc).length) {
+            return Swal.fire({ icon: 'info', title: 'Sin controles', text: 'Esta cuenta todavía no tiene controles. Créalos primero con el botón "Controles".' });
+        }
+        const steps = [];
+        rpRows.querySelectorAll('tr').forEach(tr => {
+            const v = parseFloat(tr.querySelector('.rp-amount').value) || 0;
+            if (v > 0) steps.push({ from: acc.value, from_fund: rpSource.value, to: acc.value, to_fund: tr.dataset.fund, amount: v.toFixed(2), category: 'Reparto' });
+        });
+        if (!steps.length) {
+            return Swal.fire({ icon: 'warning', title: 'Nada que repartir', text: 'Escribe al menos un monto.' });
+        }
+        const total = steps.reduce((s, x) => s + parseFloat(x.amount), 0);
+        const available = rpSourceBalance(acc);
+        const go = () => fetch(urls.create, {
+            method: 'POST',
+            headers: headers({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({
+                operation_date: document.getElementById('rpDate').value,
+                description: document.getElementById('rpDescription').value.trim() || 'Reparto entre controles',
+                steps,
+            })
+        })
+        .then(async r => ({ ok: r.ok, data: await r.json() }))
+        .then(({ ok, data }) => {
+            if (ok && data.status === 'success') {
+                repartoModal.hide();
+                Swal.fire({ icon: 'success', title: 'Reparto guardado', timer: 1500, showConfirmButton: false });
+                reloadAll(1);
+                reloadEntities();
+            } else {
+                Swal.fire({ icon: 'error', title: 'No se guardó', text: data.message || 'Revisa los datos.' });
+            }
+        });
+
+        if (total - available > 0.005) {
+            Swal.fire({
+                icon: 'warning', title: 'El origen quedará en negativo',
+                text: 'Vas a repartir ' + money(total) + ' pero el origen solo tiene ' + money(available) + '. ¿Continuar?',
+                showCancelButton: true, confirmButtonText: 'Sí, continuar', cancelButtonText: 'Revisar'
+            }).then(r => { if (r.isConfirmed) go(); });
+        } else {
+            go();
+        }
+    });
+
+    // Botones del panel de saldos y del encabezado
+    document.addEventListener('click', e => {
+        const manage = e.target.closest('.bm-manage-funds');
+        if (manage) { openFunds(manage.dataset.account); return; }
+        const rep = e.target.closest('.bm-open-reparto');
+        if (rep) openReparto(rep.dataset.account);
     });
 });
 </script>

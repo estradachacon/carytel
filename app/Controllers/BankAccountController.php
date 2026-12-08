@@ -166,6 +166,12 @@ class BankAccountController extends BaseController
             'type'        => $this->request->getPost('type'),
             'account_number' => $this->request->getPost('account_number'),
             'is_active'   => $this->request->getPost('is_active'),
+            // Interés diario capitalizado mensualmente y meta de ahorro
+            'earns_interest'      => $this->request->getPost('earns_interest') ? 1 : 0,
+            'interest_rate'       => $this->decimalOrNull($this->request->getPost('interest_rate')),
+            'goal_amount'         => $this->decimalOrNull($this->request->getPost('goal_amount')),
+            'goal_step'           => $this->decimalOrNull($this->request->getPost('goal_step')),
+            'contribution_amount' => $this->decimalOrNull($this->request->getPost('contribution_amount')),
         ];
 
         $oldAccount = $bankAccountModel->find($id);
@@ -199,5 +205,15 @@ class BankAccountController extends BaseController
         );
 
         return redirect()->to('/bank-accounts')->with('success', 'Cuenta actualizada exitosamente.');
+    }
+
+    /** Convierte un número del formulario en decimal positivo o null si viene vacío. */
+    private function decimalOrNull($value): ?string
+    {
+        $value = str_replace([',', '$', ' '], '', trim((string) $value));
+        if ($value === '' || !is_numeric($value) || (float) $value <= 0) {
+            return null;
+        }
+        return number_format((float) $value, 3, '.', '');
     }
 }

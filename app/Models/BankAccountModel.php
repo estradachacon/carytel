@@ -19,6 +19,11 @@ class BankAccountModel extends Model
         'type',
         'description',
         'is_active',
+        'earns_interest',
+        'interest_rate',
+        'goal_amount',
+        'goal_step',
+        'contribution_amount',
         'created_at',
         'updated_at',
         'deleted_at'

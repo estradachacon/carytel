@@ -2,23 +2,28 @@
 
 namespace App\Controllers;
 
+use App\Libraries\SavingsCalculator;
+use App\Models\AccountFundModel;
 use App\Models\BankAccountModel;
 use App\Models\BankMovementModel;
 use App\Models\BankOperationModel;
 use App\Models\TarjetasCreditoModel;
 
 /**
- * Registros bancarios: ingresos, gastos, transferencias y recorridos de varios pasos
- * entre cuentas bancarias y tarjetas.
+ * Registros bancarios: ingresos, gastos, transferencias, recorridos de varios pasos,
+ * controles (fondos) dentro de cada cuenta, intereses diarios y metas de ahorro.
  */
 class BankMovementController extends BaseController
 {
     protected BankOperationModel $operationModel;
     protected BankMovementModel $movementModel;
 
-    /** Caché de cuentas y tarjetas indexadas por id (para etiquetas y validación). */
+    /** Cachés indexadas por id (para etiquetas y validación). */
     private ?array $accountsById = null;
     private ?array $cardsById    = null;
+    private ?array $fundsById    = null;
+
+    public const KINDS = ['ingreso', 'gasto', 'transferencia', 'multiple', 'reparto'];
 
     public function __construct()
     {
@@ -62,7 +67,7 @@ class BankMovementController extends BaseController
         return view('bank_movements/_results', $this->resultsData($this->readFilters()));
     }
 
-    /** Saldos e indicadores del periodo (HTML parcial). */
+    /** Saldos, controles, intereses y metas (HTML parcial). */
     public function summary()
     {
         if (!tienePermiso('ver_movimientos_bancarios')) {
@@ -72,7 +77,7 @@ class BankMovementController extends BaseController
         return view('bank_movements/_summary', $this->summaryData($this->readFilters()));
     }
 
-    /** Opciones de origen/destino para el modal (JSON), por si cambian cuentas o tarjetas. */
+    /** Opciones de origen/destino y controles para los modales (JSON). */
     public function entities()
     {
         if (!tienePermiso('ver_movimientos_bancarios')) {
@@ -86,8 +91,35 @@ class BankMovementController extends BaseController
         ]);
     }
 
+    /** Cálculo de interés día por día de una cuenta y un mes (HTML parcial). */
+    public function interest()
+    {
+        if (!tienePermiso('ver_movimientos_bancarios')) {
+            return $this->response->setStatusCode(403)->setBody('<div class="alert alert-danger">Sin permiso.</div>');
+        }
+
+        $accountId = (int) $this->request->getGet('account');
+        $account   = $this->accounts()[$accountId] ?? null;
+        if (!$account || !(int) $account->earns_interest || (float) $account->interest_rate <= 0) {
+            return $this->response->setStatusCode(404)->setBody('<div class="alert alert-warning">La cuenta no tiene interés configurado.</div>');
+        }
+
+        $ym = (string) $this->request->getGet('month');
+        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $ym)) {
+            $ym = date('Y-m');
+        }
+
+        $calc = new SavingsCalculator();
+
+        return view('bank_movements/_interest_detail', [
+            'account' => $account,
+            'label'   => $this->accountLabel($account),
+            'calc'    => $calc->month($accountId, (float) $account->interest_rate, $ym),
+        ]);
+    }
+
     // ------------------------------------------------------------------
-    // Guardar / eliminar
+    // Guardar / eliminar movimientos
     // ------------------------------------------------------------------
 
     public function create()
@@ -102,8 +134,8 @@ class BankMovementController extends BaseController
         if (!is_array($steps) || count($steps) === 0) {
             return $this->jsonError('Agrega al menos un paso al movimiento.');
         }
-        if (count($steps) > 20) {
-            return $this->jsonError('Máximo 20 pasos por operación.');
+        if (count($steps) > 30) {
+            return $this->jsonError('Máximo 30 pasos por operación.');
         }
 
         $date = trim((string) ($payload['operation_date'] ?? ''));
@@ -131,11 +163,20 @@ class BankMovementController extends BaseController
                 return $this->jsonError("Paso {$n}: {$to}");
             }
 
+            $fromFund = $this->resolveFund($from, $step['from_fund'] ?? null);
+            if (is_string($fromFund)) {
+                return $this->jsonError("Paso {$n}: {$fromFund}");
+            }
+            $toFund = $this->resolveFund($to, $step['to_fund'] ?? null);
+            if (is_string($toFund)) {
+                return $this->jsonError("Paso {$n}: {$toFund}");
+            }
+
             if ($from === null && $to === null) {
                 return $this->jsonError("Paso {$n}: un ingreso externo no puede salir directo como gasto.");
             }
-            if ($from !== null && $to !== null && $this->sameTarget($from, $to)) {
-                return $this->jsonError("Paso {$n}: el origen y el destino afectan la misma cuenta o tarjeta.");
+            if ($from !== null && $to !== null && $this->sameTarget($from, $fromFund, $to, $toFund)) {
+                return $this->jsonError("Paso {$n}: el origen y el destino son la misma cuenta y el mismo control.");
             }
 
             $amount = round((float) str_replace(',', '', (string) ($step['amount'] ?? '0')), 2);
@@ -159,8 +200,10 @@ class BankMovementController extends BaseController
                 'movement_date'   => $date,
                 'from_account_id' => $from['account_id'] ?? null,
                 'from_card_id'    => $from['card_id'] ?? null,
+                'from_fund_id'    => $fromFund,
                 'to_account_id'   => $to['account_id'] ?? null,
                 'to_card_id'      => $to['card_id'] ?? null,
+                'to_fund_id'      => $toFund,
                 'amount'          => $amount,
                 'category'        => $category !== '' ? $category : null,
                 'concept'         => $concept !== '' ? $concept : null,
@@ -173,8 +216,10 @@ class BankMovementController extends BaseController
                     'movement_date'   => $date,
                     'from_account_id' => $from['account_id'] ?? null,
                     'from_card_id'    => $from['card_id'] ?? null,
+                    'from_fund_id'    => $fromFund,
                     'to_account_id'   => null,
                     'to_card_id'      => null,
+                    'to_fund_id'      => null,
                     'amount'          => $fee,
                     'category'        => 'Comisión',
                     'concept'         => 'Comisión del paso ' . $n,
@@ -184,16 +229,20 @@ class BankMovementController extends BaseController
         }
 
         $mainLegs = array_values(array_filter($legs, fn ($l) => !$l['is_fee']));
+        $kinds    = array_unique(array_map(fn ($l) => $this->legKind($l), $mainLegs));
         if (count($mainLegs) === 1) {
-            $l    = $mainLegs[0];
-            $kind = $this->legKind($l);
+            $kind = $kinds[0];
         } else {
-            $kind = 'multiple';
+            $kind = $kinds === ['reparto'] ? 'reparto' : 'multiple';
         }
 
         if ($description === '') {
-            $description = $mainLegs[0]['concept'] ?? $mainLegs[0]['category'] ?? null;
+            $description = $kind === 'reparto' ? 'Reparto entre controles' : ($mainLegs[0]['concept'] ?? $mainLegs[0]['category'] ?? null);
         }
+
+        $total = $kind === 'reparto'
+            ? array_sum(array_column($mainLegs, 'amount'))
+            : $mainLegs[0]['amount'];
 
         $db = \Config\Database::connect();
         $db->transStart();
@@ -202,7 +251,7 @@ class BankMovementController extends BaseController
             'operation_date' => $date,
             'kind'           => $kind,
             'description'    => $description,
-            'total_amount'   => $mainLegs[0]['amount'],
+            'total_amount'   => $total,
             'user_id'        => session()->get('user_id'),
         ]);
 
@@ -221,7 +270,7 @@ class BankMovementController extends BaseController
         registrar_bitacora(
             'Movimiento bancario registrado',
             'Registros bancarios',
-            "Operación #{$operationId} ({$kind}) por $" . number_format($mainLegs[0]['amount'], 2) . ": {$route}.",
+            "Operación #{$operationId} ({$kind}) por $" . number_format($total, 2) . ": {$route}.",
             session()->get('user_id')
         );
 
@@ -268,6 +317,93 @@ class BankMovementController extends BaseController
     }
 
     // ------------------------------------------------------------------
+    // Controles (fondos) de una cuenta
+    // ------------------------------------------------------------------
+
+    public function fundSave()
+    {
+        if (!tienePermiso('registrar_movimiento_bancario')) {
+            return $this->jsonError('No tienes permiso para administrar controles.', 403);
+        }
+
+        $id        = (int) $this->request->getPost('id');
+        $accountId = (int) $this->request->getPost('bank_account_id');
+        $name      = mb_substr(trim((string) $this->request->getPost('name')), 0, 100);
+
+        if ($name === '') {
+            return $this->jsonError('Escribe el nombre del control.');
+        }
+
+        $model = new AccountFundModel();
+
+        if ($id > 0) {
+            $fund = $model->find($id);
+            if (!$fund) {
+                return $this->jsonError('Control no encontrado.', 404);
+            }
+            $accountId = (int) $fund->bank_account_id;
+        } elseif (!isset($this->accounts()[$accountId])) {
+            return $this->jsonError('Selecciona una cuenta válida.');
+        }
+
+        $dup = $model->where('bank_account_id', $accountId)->where('is_active', 1)
+            ->where('LOWER(name)', mb_strtolower($name))
+            ->where('id !=', $id)->first();
+        if ($dup) {
+            return $this->jsonError('Ya existe un control con ese nombre en esta cuenta.');
+        }
+
+        if ($id > 0) {
+            $model->update($id, ['name' => $name]);
+            $msg = 'Control actualizado.';
+        } else {
+            $id  = $model->insert(['bank_account_id' => $accountId, 'name' => $name, 'is_active' => 1]);
+            $msg = 'Control creado.';
+        }
+
+        registrar_bitacora('Control de cuenta guardado', 'Registros bancarios',
+            "Control #{$id} '{$name}' de la cuenta #{$accountId}.", session()->get('user_id'));
+
+        return $this->response->setJSON(['status' => 'success', 'message' => $msg, 'id' => $id]);
+    }
+
+    public function fundDelete()
+    {
+        if (!tienePermiso('registrar_movimiento_bancario')) {
+            return $this->jsonError('No tienes permiso para administrar controles.', 403);
+        }
+
+        $id    = (int) $this->request->getPost('id');
+        $model = new AccountFundModel();
+        $fund  = $id > 0 ? $model->find($id) : null;
+        if (!$fund) {
+            return $this->jsonError('Control no encontrado.', 404);
+        }
+
+        $balance = 0.0;
+        foreach ($this->movementModel->fundBalances()[(int) $fund->bank_account_id] ?? [] as $f) {
+            if ((int) $f->id === $id) {
+                $balance = (float) $f->balance;
+            }
+        }
+        if (abs($balance) >= 0.005) {
+            return $this->jsonError('El control todavía tiene $' . number_format($balance, 2) . '. Reparte ese dinero a otro control o a "Sin asignar" antes de eliminarlo.');
+        }
+
+        $used = $this->movementModel->groupStart()->where('from_fund_id', $id)->orWhere('to_fund_id', $id)->groupEnd()->countAllResults();
+        if ($used > 0) {
+            $model->update($id, ['is_active' => 0]); // se conserva para el historial
+        } else {
+            $model->delete($id);
+        }
+
+        registrar_bitacora('Control de cuenta eliminado', 'Registros bancarios',
+            "Control #{$id} '{$fund->name}' de la cuenta #{$fund->bank_account_id}.", session()->get('user_id'));
+
+        return $this->response->setJSON(['status' => 'success', 'message' => 'Control eliminado.']);
+    }
+
+    // ------------------------------------------------------------------
     // Datos para las vistas
     // ------------------------------------------------------------------
 
@@ -289,8 +425,8 @@ class BankMovementController extends BaseController
             'q'         => $get('q'),
             'date_from' => $isDate($from) ? $from : '',
             'date_to'   => $isDate($to) ? $to : '',
-            'entity'    => preg_match('/^(account|card):\d+$/', $get('entity')) ? $get('entity') : '',
-            'kind'      => in_array($get('kind'), ['ingreso', 'gasto', 'transferencia', 'multiple'], true) ? $get('kind') : '',
+            'entity'    => preg_match('/^(account|card|fund):\d+$/', $get('entity')) ? $get('entity') : '',
+            'kind'      => in_array($get('kind'), self::KINDS, true) ? $get('kind') : '',
             'perPage'   => max(1, min(100, (int) ($this->request->getGet('perPage') ?? 10))),
         ];
     }
@@ -311,10 +447,9 @@ class BankMovementController extends BaseController
         }
         if ($f['entity'] !== '') {
             [$type, $id] = explode(':', $f['entity']);
-            $id  = (int) $id;
-            $sub = $type === 'account'
-                ? "SELECT operation_id FROM bank_movements WHERE from_account_id = {$id} OR to_account_id = {$id}"
-                : "SELECT operation_id FROM bank_movements WHERE from_card_id = {$id} OR to_card_id = {$id}";
+            $id   = (int) $id;
+            $cols = ['account' => 'account_id', 'card' => 'card_id', 'fund' => 'fund_id'][$type];
+            $sub  = "SELECT operation_id FROM bank_movements WHERE from_{$cols} = {$id} OR to_{$cols} = {$id}";
             $builder->where("bank_operations.id IN ({$sub})", null, false);
         }
         if ($f['q'] !== '') {
@@ -367,6 +502,48 @@ class BankMovementController extends BaseController
         $accounts = $this->movementModel->accountBalances();
         $cards    = $this->movementModel->cardBalances();
         $credit   = array_values(array_filter($cards, fn ($c) => $c->card_type === 'credito'));
+        $funds    = $this->movementModel->fundBalances();
+        $calc     = new SavingsCalculator();
+        $today    = date('Y-m-d');
+
+        foreach ($accounts as $a) {
+            $a->balance    = round((float) $a->balance, 2);
+            $a->funds      = $funds[(int) $a->id] ?? [];
+            $a->unassigned = round($a->balance - array_sum(array_map(fn ($x) => (float) $x->balance, $a->funds)), 2);
+            $a->interest   = null;
+            $a->goal       = null;
+
+            $rate = (float) $a->interest_rate;
+            $pendingPrev = 0.0;
+            $accruedNow  = 0.0;
+            if ((int) $a->earns_interest === 1 && $rate > 0) {
+                $current  = $calc->month((int) $a->id, $rate, date('Y-m'), $today);
+                $previous = $calc->month((int) $a->id, $rate, date('Y-m', strtotime(date('Y-m-01') . ' -1 month')), $today);
+                unset($current['days'], $previous['days']);
+                $a->interest = ['current' => $current, 'previous' => $previous];
+                $accruedNow  = $current['accrued'];
+                if ($previous['registered'] === null) {
+                    $pendingPrev = $previous['projected'];
+                }
+            }
+
+            if ((float) $a->goal_amount > 0) {
+                $start = $a->balance + $pendingPrev;
+                $a->goal = [
+                    'start'      => $start,
+                    'pending'    => $pendingPrev,
+                    'milestones' => $calc->projectGoal(
+                        $start,
+                        (int) $a->earns_interest === 1 ? $rate : 0.0,
+                        (float) $a->contribution_amount,
+                        (float) $a->goal_step,
+                        (float) $a->goal_amount,
+                        (int) $a->earns_interest === 1 ? $accruedNow : 0.0,
+                        $today
+                    ),
+                ];
+            }
+        }
 
         $db = \Config\Database::connect();
         $period = $db->table('bank_movements');
@@ -401,15 +578,37 @@ class BankMovementController extends BaseController
         ];
     }
 
-    /** Opciones agrupadas para los selects de origen y destino del modal. */
+    /** Opciones agrupadas para los selects de origen y destino, con controles y saldos. */
     private function entityOptions(): array
     {
+        $balances = [];
+        foreach ($this->movementModel->accountBalances() as $b) {
+            $balances[(int) $b->id] = round((float) $b->balance, 2);
+        }
+        $funds = $this->movementModel->fundBalances();
+
         $accounts = [];
         foreach ($this->accounts() as $a) {
+            $list = [];
+            $sum  = 0.0;
+            foreach ($funds[(int) $a->id] ?? [] as $fu) {
+                $sum   += (float) $fu->balance;
+                $list[] = [
+                    'id'       => (int) $fu->id,
+                    'name'     => $fu->name,
+                    'balance'  => (float) $fu->balance,
+                    'archived' => (int) $fu->is_active !== 1,
+                ];
+            }
+            $bal = $balances[(int) $a->id] ?? 0.0;
             $accounts[] = [
-                'value'    => 'account:' . $a->id,
-                'label'    => $this->accountLabel($a),
-                'inactive' => (int) $a->is_active !== 1,
+                'value'      => 'account:' . $a->id,
+                'id'         => (int) $a->id,
+                'label'      => $this->accountLabel($a),
+                'inactive'   => (int) $a->is_active !== 1,
+                'balance'    => $bal,
+                'unassigned' => round($bal - $sum, 2),
+                'funds'      => $list,
             ];
         }
 
@@ -442,7 +641,7 @@ class BankMovementController extends BaseController
             ->select('category')->where('category IS NOT NULL', null, false)->where('is_fee', 0)
             ->groupBy('category')->orderBy('category')->get()->getResult();
 
-        $base = ['Salario', 'Ventas', 'Alimentación', 'Transporte', 'Servicios', 'Renta', 'Salud', 'Entretenimiento', 'Pago de tarjeta', 'Ahorro'];
+        $base = ['Salario', 'Intereses', 'Ventas', 'Alimentación', 'Transporte', 'Servicios', 'Renta', 'Salud', 'Entretenimiento', 'Pago de tarjeta', 'Ahorro'];
 
         return array_values(array_unique(array_merge($base, array_map(fn ($r) => $r->category, $rows))));
     }
@@ -489,17 +688,41 @@ class BankMovementController extends BaseController
         return ['account_id' => (int) $card->bank_account_id, 'card_id' => $id];
     }
 
-    private function sameTarget(array $a, array $b): bool
+    /** Valida el control elegido para un lado del paso. null = "Sin asignar". */
+    private function resolveFund(?array $side, $raw)
+    {
+        if ($raw === null || $raw === '' || $raw === '0' || $raw === 0) {
+            return null;
+        }
+        if (!ctype_digit((string) $raw)) {
+            return 'el control no es válido.';
+        }
+        if ($side === null || $side['account_id'] === null) {
+            return 'los controles solo aplican a cuentas bancarias.';
+        }
+
+        $fund = $this->funds()[(int) $raw] ?? null;
+        if (!$fund || (int) $fund->bank_account_id !== $side['account_id']) {
+            return 'el control no pertenece a esa cuenta.';
+        }
+        if ((int) $fund->is_active !== 1) {
+            return "el control \"{$fund->name}\" está archivado.";
+        }
+
+        return (int) $fund->id;
+    }
+
+    private function sameTarget(array $a, ?int $fundA, array $b, ?int $fundB): bool
     {
         if ($a['account_id'] !== null || $b['account_id'] !== null) {
-            return $a['account_id'] === $b['account_id'];
+            return $a['account_id'] === $b['account_id'] && $fundA === $fundB;
         }
         return $a['card_id'] === $b['card_id'];
     }
 
     private function legKind($leg): string
     {
-        $leg    = (object) $leg;
+        $leg     = (object) $leg;
         $hasFrom = $leg->from_account_id || $leg->from_card_id;
         $hasTo   = $leg->to_account_id || $leg->to_card_id;
 
@@ -509,10 +732,13 @@ class BankMovementController extends BaseController
         if (!$hasTo) {
             return 'gasto';
         }
+        if ($leg->from_account_id && (int) $leg->from_account_id === (int) $leg->to_account_id) {
+            return 'reparto';
+        }
         return 'transferencia';
     }
 
-    /** Recorrido legible: [origen, intermedio..., destino]. */
+    /** Recorrido legible: [origen, intermedio..., destino]; "|" marca un salto. */
     private function routeLabels(array $legs): array
     {
         $route = [];
@@ -535,18 +761,35 @@ class BankMovementController extends BaseController
         $leg       = (object) $leg;
         $cardId    = $leg->{$side . '_card_id'};
         $accountId = $leg->{$side . '_account_id'};
+        $fundId    = $leg->{$side . '_fund_id'} ?? null;
+
+        $fundSuffix = '';
+        if ($accountId && ($fundId || $this->accountHasFunds((int) $accountId))) {
+            $fund       = $fundId ? ($this->funds()[(int) $fundId] ?? null) : null;
+            $fundSuffix = ' · ' . ($fund ? $fund->name : 'Sin asignar');
+        }
 
         if ($cardId && isset($this->cards()[$cardId])) {
-            return $this->cardLabel($this->cards()[$cardId]);
+            return $this->cardLabel($this->cards()[$cardId]) . $fundSuffix;
         }
         if ($accountId && isset($this->accounts()[$accountId])) {
-            return $this->accountLabel($this->accounts()[$accountId]);
+            return $this->accountLabel($this->accounts()[$accountId]) . $fundSuffix;
         }
         if ($cardId || $accountId) {
             return $cardId ? "Tarjeta #{$cardId} (eliminada)" : "Cuenta #{$accountId} (eliminada)";
         }
 
         return $side === 'from' ? 'Ingreso externo' : 'Gasto';
+    }
+
+    private function accountHasFunds(int $accountId): bool
+    {
+        foreach ($this->funds() as $f) {
+            if ((int) $f->bank_account_id === $accountId) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private function toObjects(array $rows): array
@@ -591,6 +834,18 @@ class BankMovementController extends BaseController
             }
         }
         return $this->cardsById;
+    }
+
+    /** Todos los controles, incluidos los archivados (para etiquetas del historial). */
+    private function funds(): array
+    {
+        if ($this->fundsById === null) {
+            $this->fundsById = [];
+            foreach ((new AccountFundModel())->orderBy('id')->findAll() as $f) {
+                $this->fundsById[(int) $f->id] = $f;
+            }
+        }
+        return $this->fundsById;
     }
 
     private function jsonError(string $message, int $code = 422)

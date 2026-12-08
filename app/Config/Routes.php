@@ -201,4 +201,7 @@ $routes->group('', ['filter' => 'auth'], function ($routes) {    // Grupo del Da
     $routes->get('bank-movements/entities', 'BankMovementController::entities');
     $routes->post('bank-movements/create', 'BankMovementController::create');
     $routes->post('bank-movements/delete', 'BankMovementController::delete');
+    $routes->get('bank-movements/interest', 'BankMovementController::interest');
+    $routes->post('bank-movements/funds/save', 'BankMovementController::fundSave');
+    $routes->post('bank-movements/funds/delete', 'BankMovementController::fundDelete');
 });

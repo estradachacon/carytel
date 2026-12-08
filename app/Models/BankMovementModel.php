@@ -17,8 +17,10 @@ class BankMovementModel extends Model
         'movement_date',
         'from_account_id',
         'from_card_id',
+        'from_fund_id',
         'to_account_id',
         'to_card_id',
+        'to_fund_id',
         'amount',
         'category',
         'concept',
@@ -32,6 +34,7 @@ class BankMovementModel extends Model
     public function accountBalances(): array
     {
         $sql = "SELECT ba.id, ba.bankname, ba.account_number, ba.type, ba.description, ba.is_active,
+                       ba.earns_interest, ba.interest_rate, ba.goal_amount, ba.goal_step, ba.contribution_amount,
                        COALESCE(i.total, 0) - COALESCE(o.total, 0) AS balance
                 FROM bank_accounts ba
                 LEFT JOIN (SELECT to_account_id AS id, SUM(amount) AS total FROM bank_movements
@@ -42,6 +45,31 @@ class BankMovementModel extends Model
                 ORDER BY ba.bankname, ba.id";
 
         return $this->db->query($sql)->getResult();
+    }
+
+    /**
+     * Saldo de cada control (fondo) activo o con saldo, indexado por cuenta.
+     * @return array<int, array> bank_account_id => [fund, ...]
+     */
+    public function fundBalances(): array
+    {
+        $sql = "SELECT f.id, f.bank_account_id, f.name, f.is_active,
+                       COALESCE(i.total, 0) - COALESCE(o.total, 0) AS balance
+                FROM account_funds f
+                LEFT JOIN (SELECT to_fund_id AS id, SUM(amount) AS total FROM bank_movements
+                           WHERE to_fund_id IS NOT NULL GROUP BY to_fund_id) i ON i.id = f.id
+                LEFT JOIN (SELECT from_fund_id AS id, SUM(amount) AS total FROM bank_movements
+                           WHERE from_fund_id IS NOT NULL GROUP BY from_fund_id) o ON o.id = f.id
+                ORDER BY f.bank_account_id, f.id";
+
+        $out = [];
+        foreach ($this->db->query($sql)->getResult() as $f) {
+            $f->balance = round((float) $f->balance, 2);
+            if ((int) $f->is_active === 1 || abs($f->balance) >= 0.005) {
+                $out[(int) $f->bank_account_id][] = $f;
+            }
+        }
+        return $out;
     }
 
     /**

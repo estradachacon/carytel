@@ -10,6 +10,7 @@ $kindBadge = function ($k) {
         'gasto'         => ['bg-danger', 'fa-arrow-up', 'Gasto'],
         'transferencia' => ['bg-primary', 'fa-right-left', 'Transferencia'],
         'multiple'      => ['bg-warning text-dark', 'fa-route', 'Múltiple'],
+        'reparto'       => ['bg-info text-dark', 'fa-shuffle', 'Reparto'],
     ];
     [$cls, $icon, $label] = $map[$k] ?? ['bg-secondary', 'fa-circle', ucfirst((string) $k)];
     return '<span class="badge ' . $cls . '"><i class="fa-solid ' . $icon . ' me-1"></i>' . $label . '</span>';
