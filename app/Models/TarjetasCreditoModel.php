@@ -22,5 +22,8 @@ class TarjetasCreditoModel extends Model
         'card_sec',
         'card_class',
         'bank_account_id',
+        'credit_limit',
+        'cut_day',
+        'pay_day',
     ];
 }

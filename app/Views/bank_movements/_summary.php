@@ -31,28 +31,28 @@ $special  = array_filter($accounts, fn ($a) => $a->interest || $a->goal);
     <div class="col-6 col-lg-3">
         <div class="border rounded p-3 h-100 bg-white">
             <div class="text-muted small"><i class="fa-solid fa-building-columns me-1"></i> Saldo en cuentas</div>
-            <div class="fs-4 fw-bold <?= $totalAccounts < 0 ? 'text-danger' : 'text-dark' ?>"><?= $money($totalAccounts) ?></div>
+            <div class="bm-kpi fw-bold <?= $totalAccounts < 0 ? 'text-danger' : 'text-dark' ?>"><?= $money($totalAccounts) ?></div>
             <div class="small text-muted"><?= count($accounts) ?> cuenta(s)</div>
         </div>
     </div>
     <div class="col-6 col-lg-3">
         <div class="border rounded p-3 h-100 bg-white">
             <div class="text-muted small"><i class="fa-regular fa-credit-card me-1"></i> Deuda en tarjetas de crédito</div>
-            <div class="fs-4 fw-bold <?= $creditDebt > 0 ? 'text-danger' : 'text-dark' ?>"><?= $money($creditDebt) ?></div>
+            <div class="bm-kpi fw-bold <?= $creditDebt > 0 ? 'text-danger' : 'text-dark' ?>"><?= $money($creditDebt) ?></div>
             <div class="small text-muted"><?= count($creditCards) ?> tarjeta(s)</div>
         </div>
     </div>
     <div class="col-6 col-lg-3">
         <div class="border rounded p-3 h-100 bg-white">
             <div class="text-muted small"><i class="fa-solid fa-arrow-down me-1 text-success"></i> Ingresos del periodo</div>
-            <div class="fs-4 fw-bold text-success"><?= $money($periodIncome) ?></div>
+            <div class="bm-kpi fw-bold text-success"><?= $money($periodIncome) ?></div>
             <div class="small text-muted"><?= esc($periodLabel) ?></div>
         </div>
     </div>
     <div class="col-6 col-lg-3">
         <div class="border rounded p-3 h-100 bg-white">
             <div class="text-muted small"><i class="fa-solid fa-arrow-up me-1 text-danger"></i> Gastos del periodo</div>
-            <div class="fs-4 fw-bold text-danger"><?= $money($periodExpense) ?></div>
+            <div class="bm-kpi fw-bold text-danger"><?= $money($periodExpense) ?></div>
             <div class="small <?= $net < 0 ? 'text-danger' : 'text-success' ?>">Neto: <?= ($net < 0 ? '-' : '+') . $money(abs($net)) ?></div>
         </div>
     </div>
@@ -120,7 +120,7 @@ $special  = array_filter($accounts, fn ($a) => $a->interest || $a->goal);
         <?php if ($a->goal): ?>
             <?php
             $goal     = (float) $a->goal_amount;
-            $pct      = $goal > 0 ? max(0, min(100, $a->goal['start'] / $goal * 100)) : 0;
+            $pct      = $goal > 0 ? max(0, min(100, $a->balance / $goal * 100)) : 0;
             $next     = null;
             foreach ($a->goal['milestones'] as $m) {
                 if (!$m['reached']) { $next = $m; break; }
@@ -136,7 +136,7 @@ $special  = array_filter($accounts, fn ($a) => $a->interest || $a->goal);
                     <div class="p-3">
                         <div class="d-flex justify-content-between align-items-end mb-1">
                             <div>
-                                <span class="fs-5 fw-bold"><?= $money($a->goal['start']) ?></span>
+                                <span class="fs-5 fw-bold"><?= $money($a->balance) ?></span>
                                 <span class="text-muted">de <?= $money($goal) ?></span>
                             </div>
                             <span class="fw-semibold"><?= number_format($pct, 1) ?>%</span>
@@ -148,7 +148,7 @@ $special  = array_filter($accounts, fn ($a) => $a->interest || $a->goal);
                             Aporte por quincena: <strong><?= $money($a->contribution_amount) ?></strong>
                             (días 15 y último de cada mes)<?= (int) $a->earns_interest === 1 ? ', más interés capitalizado cada mes' : '' ?>.
                             <?php if ($a->goal['pending'] > 0): ?>
-                                Incluye <?= $money($a->goal['pending']) ?> de interés pendiente de registrar.
+                                Saldo actual de la cuenta. Falta registrar <?= $money($a->goal['pending']) ?> de interés (con él serían <?= $money($a->goal['start']) ?>); las fechas estimadas ya lo cuentan.
                             <?php endif; ?>
                         </div>
 

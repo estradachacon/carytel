@@ -201,6 +201,15 @@ $routes->group('', ['filter' => 'auth'], function ($routes) {    // Grupo del Da
     $routes->get('bank-movements/entities', 'BankMovementController::entities');
     $routes->post('bank-movements/create', 'BankMovementController::create');
     $routes->post('bank-movements/delete', 'BankMovementController::delete');
+    $routes->get('card-control', 'CardControlController::index');
+    $routes->get('card-control/panel', 'CardControlController::panel');
+    $routes->get('card-control/sources', 'CardControlController::sourcesJson');
+    $routes->post('card-control/purchase', 'CardControlController::purchase');
+    $routes->post('card-control/payment', 'CardControlController::payment');
+    $routes->post('card-control/settings', 'CardControlController::settings');
+    $routes->post('card-control/plan-delete', 'CardControlController::planDelete');
+    $routes->post('bank-movements/update', 'BankMovementController::update');
+    $routes->get('bank-movements/show/(:num)', 'BankMovementController::show/$1');
     $routes->get('bank-movements/interest', 'BankMovementController::interest');
     $routes->post('bank-movements/funds/save', 'BankMovementController::fundSave');
     $routes->post('bank-movements/funds/delete', 'BankMovementController::fundDelete');

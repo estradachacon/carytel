@@ -124,8 +124,80 @@ class BankMovementController extends BaseController
 
     public function create()
     {
+        return $this->persist(null);
+    }
+
+    /** Edita una operación existente: reemplaza sus datos y todos sus pasos. */
+    public function update()
+    {
+        $payload = $this->request->getJSON(true) ?? $this->request->getPost();
+        $id      = (int) ($payload['id'] ?? 0);
+        if ($id <= 0 || !$this->operationModel->find($id)) {
+            return $this->jsonError('Movimiento no encontrado.', 404);
+        }
+
+        return $this->persist($id);
+    }
+
+    /** Datos de una operación para precargar el formulario de edición. */
+    public function show($id = 0)
+    {
+        if (!tienePermiso('ver_movimientos_bancarios')) {
+            return $this->jsonError('Sin permiso.', 403);
+        }
+        $op = $this->operationModel->find((int) $id);
+        if (!$op) {
+            return $this->jsonError('Movimiento no encontrado.', 404);
+        }
+
+        $legs  = $this->movementModel->where('operation_id', $op->id)->orderBy('step', 'ASC')->orderBy('id', 'ASC')->findAll();
+        $code  = function ($leg, string $side) {
+            $card    = $leg->{$side . '_card_id'};
+            $account = $leg->{$side . '_account_id'};
+            if ($card) {
+                return 'card:' . $card;
+            }
+            return $account ? 'account:' . $account : '';
+        };
+        $steps = [];
+        foreach ($legs as $leg) {
+            $n = (int) $leg->step;
+            if ($leg->is_fee) {
+                if (isset($steps[$n])) {
+                    $steps[$n]['fee'] = (float) $leg->amount;
+                }
+                continue;
+            }
+            $from = $code($leg, 'from');
+            $to   = $code($leg, 'to');
+            $steps[$n] = [
+                'from'      => $from !== '' ? $from : 'external',
+                'from_fund' => $leg->from_fund_id ? (string) $leg->from_fund_id : '',
+                'to'        => $to !== '' ? $to : 'expense',
+                'to_fund'   => $leg->to_fund_id ? (string) $leg->to_fund_id : '',
+                'amount'    => (float) $leg->amount,
+                'fee'       => 0,
+                'category'  => (string) ($leg->category ?? ''),
+                'concept'   => (string) ($leg->concept ?? ''),
+            ];
+        }
+
+        return $this->response->setJSON([
+            'status'    => 'success',
+            'operation' => [
+                'id'             => (int) $op->id,
+                'operation_date' => $op->operation_date,
+                'description'    => (string) ($op->description ?? ''),
+                'kind'           => $op->kind,
+            ],
+            'steps'     => array_values($steps),
+        ]);
+    }
+
+    private function persist(?int $editId)
+    {
         if (!tienePermiso('registrar_movimiento_bancario')) {
-            return $this->jsonError('No tienes permiso para registrar movimientos bancarios.', 403);
+            return $this->jsonError('No tienes permiso para ' . ($editId ? 'modificar' : 'registrar') . ' movimientos bancarios.', 403);
         }
 
         $payload = $this->request->getJSON(true) ?? $this->request->getPost();
@@ -229,31 +301,53 @@ class BankMovementController extends BaseController
         }
 
         $mainLegs = array_values(array_filter($legs, fn ($l) => !$l['is_fee']));
-        $kinds    = array_unique(array_map(fn ($l) => $this->legKind($l), $mainLegs));
+        $kinds    = array_values(array_unique(array_map(fn ($l) => $this->legKind($l), $mainLegs)));
+        // Varios pasos que salen del mismo origen son un reparto de un solo movimiento (no un recorrido)
+        $sameFrom = count($mainLegs) > 1 && count(array_unique(array_map(
+            fn ($l) => ($l['from_account_id'] ?? 0) . '|' . ($l['from_card_id'] ?? 0) . '|' . ($l['from_fund_id'] ?? 0),
+            $mainLegs
+        ))) === 1;
+
         if (count($mainLegs) === 1) {
             $kind = $kinds[0];
+        } elseif ($kinds === ['reparto']) {
+            $kind = 'reparto';
+        } elseif ($sameFrom && count($kinds) === 1) {
+            $kind = $kinds[0];
         } else {
-            $kind = $kinds === ['reparto'] ? 'reparto' : 'multiple';
+            $kind = 'multiple';
         }
 
         if ($description === '') {
             $description = $kind === 'reparto' ? 'Reparto entre controles' : ($mainLegs[0]['concept'] ?? $mainLegs[0]['category'] ?? null);
         }
 
-        $total = $kind === 'reparto'
+        $total = ($kind === 'reparto' || $sameFrom)
             ? array_sum(array_column($mainLegs, 'amount'))
             : $mainLegs[0]['amount'];
 
         $db = \Config\Database::connect();
         $db->transStart();
 
-        $operationId = $this->operationModel->insert([
+        $row = [
             'operation_date' => $date,
             'kind'           => $kind,
             'description'    => $description,
             'total_amount'   => $total,
-            'user_id'        => session()->get('user_id'),
-        ]);
+        ];
+        if ($editId) {
+            $operationId = $editId;
+            $this->operationModel->update($editId, $row);
+            $this->movementModel->where('operation_id', $editId)->delete();
+            // Si la operación es una compra a cuotas, el plan sigue su monto y fecha
+            $planModel = new \App\Models\CardInstallmentModel();
+            $plan      = $planModel->where('operation_id', $editId)->first();
+            if ($plan && (int) $plan->paid_before === 0) {
+                $planModel->update($plan->id, ['total_amount' => $total, 'purchase_date' => $date]);
+            }
+        } else {
+            $operationId = $this->operationModel->insert($row + ['user_id' => session()->get('user_id')]);
+        }
 
         foreach ($legs as $leg) {
             $leg['operation_id'] = $operationId;
@@ -268,15 +362,15 @@ class BankMovementController extends BaseController
 
         $route = str_replace(' → | → ', ' | ', implode(' → ', $this->routeLabels($this->toObjects($mainLegs))));
         registrar_bitacora(
-            'Movimiento bancario registrado',
+            $editId ? 'Movimiento bancario modificado' : 'Movimiento bancario registrado',
             'Registros bancarios',
-            "Operación #{$operationId} ({$kind}) por $" . number_format($total, 2) . ": {$route}.",
+            ($editId ? 'Se modificó la ' : '') . "Operación #{$operationId} ({$kind}) por $" . number_format($total, 2) . ": {$route}.",
             session()->get('user_id')
         );
 
         return $this->response->setJSON([
             'status'  => 'success',
-            'message' => 'Movimiento registrado correctamente.',
+            'message' => $editId ? 'Movimiento modificado. Los saldos se recalcularon.' : 'Movimiento registrado correctamente.',
             'id'      => $operationId,
         ]);
     }
@@ -296,6 +390,7 @@ class BankMovementController extends BaseController
         $db = \Config\Database::connect();
         $db->transStart();
         $this->movementModel->where('operation_id', $id)->delete();
+        (new \App\Models\CardInstallmentModel())->where('operation_id', $id)->delete();
         $this->operationModel->delete($id);
         $db->transComplete();
 
@@ -467,7 +562,7 @@ class BankMovementController extends BaseController
 
         $builder->orderBy('operation_date', 'DESC')->orderBy('id', 'DESC');
 
-        $operations = $builder->paginate($f['perPage']);
+        $operations = $builder->paginate($f['perPage'], 'default', max(1, (int) $this->request->getGet('page')));
         $pager      = $builder->pager;
 
         $legsByOp = [];
@@ -587,6 +682,11 @@ class BankMovementController extends BaseController
         }
         $funds = $this->movementModel->fundBalances();
 
+        $cardBal = [];
+        foreach ($this->movementModel->cardBalances() as $cb) {
+            $cardBal[(int) $cb->id] = round((float) $cb->balance, 2);
+        }
+
         $accounts = [];
         foreach ($this->accounts() as $a) {
             $list = [];
@@ -616,7 +716,7 @@ class BankMovementController extends BaseController
         $debit  = [];
         foreach ($this->cards() as $c) {
             if ($c->card_type === 'credito') {
-                $credit[] = ['value' => 'card:' . $c->id, 'label' => $this->cardLabel($c)];
+                $credit[] = ['value' => 'card:' . $c->id, 'label' => $this->cardLabel($c), 'balance' => $cardBal[(int) $c->id] ?? 0.0];
                 continue;
             }
             $linked  = $c->bank_account_id ? ($this->accounts()[$c->bank_account_id] ?? null) : null;
@@ -741,6 +841,15 @@ class BankMovementController extends BaseController
     /** Recorrido legible: [origen, intermedio..., destino]; "|" marca un salto. */
     private function routeLabels(array $legs): array
     {
+        // Reparto: mismo origen y varios destinos -> "origen → destino 1 + destino 2"
+        if (count($legs) > 1) {
+            $froms = array_unique(array_map(fn ($l) => $this->sideLabel($l, 'from'), $legs));
+            if (count($froms) === 1) {
+                $tos = array_unique(array_map(fn ($l) => $this->sideLabel($l, 'to'), $legs));
+                return [reset($froms), implode(' + ', $tos)];
+            }
+        }
+
         $route = [];
         foreach ($legs as $leg) {
             $from = $this->sideLabel($leg, 'from');

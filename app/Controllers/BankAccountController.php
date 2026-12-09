@@ -184,7 +184,7 @@ class BankAccountController extends BaseController
 
         $changesSummary = [];
         foreach ($newData as $key => $value) {
-            if (isset($oldAccount->$key) && $oldAccount->$key != $value) {
+            if (property_exists($oldAccount, $key) && $oldAccount->$key != $value) {
                 $changesSummary[] = ucfirst($key) . " de '{$oldAccount->$key}' a '{$value}'";
             }
         }

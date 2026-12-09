@@ -542,6 +542,7 @@
         <?php endif; ?>
             <?php if (tienePermiso('ver_movimientos_bancarios')): ?>
             <a class="nav-link" href="/bank-movements">Registros bancarios</a>
+            <a class="nav-link" href="/card-control">Control de tarjetas</a>
             <?php endif; ?>
         </div>
     <?php endif; ?>

@@ -2,13 +2,72 @@
 <?= $this->section('content') ?>
 <?php $canCreate = tienePermiso('registrar_movimiento_bancario'); ?>
 <style>
-    .bm-step { border-left: 4px solid #0d6efd; }
-    .bm-step.bm-step-income { border-left-color: #198754; }
-    .bm-step.bm-step-expense { border-left-color: #dc3545; }
-    .bm-step-number { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
-    .bm-connector { text-align: center; color: #6c757d; line-height: 1; margin: -4px 0 4px; }
-    #bmRoutePreview .badge { font-size: .8rem; }
     .entity-filter-link.active { background: #e7f1ff; }
+
+    /* ===== Hoja de registro rápido (pensada para celular) ===== */
+    .bm-sheet { --bm-accent: #dc3545; }
+    .bm-sheet.bm-mode-ingreso { --bm-accent: #198754; }
+    .bm-sheet.bm-mode-transferencia { --bm-accent: #0d6efd; }
+    .bm-sheet .modal-content { border: 0; border-radius: 1.1rem; }
+    .bm-sheet .modal-header { border-bottom: 0; padding-bottom: .25rem; }
+    .bm-sheet .modal-footer { border-top: 0; padding-top: .25rem; padding-bottom: calc(.75rem + env(safe-area-inset-bottom)); }
+    .bm-sheet .modal-footer > * { margin: 0; }
+    #editModal .form-select, #editModal .form-control { height: auto; min-height: 44px; padding-top: .45rem; padding-bottom: .45rem; line-height: 1.4; }
+    #editModal .form-select { padding-right: 2.25rem; }
+    #editModal .edit-step-n { flex: 1 1 auto; text-align: left; }
+    #editModal .edit-step .bm-fundrow .form-select { min-height: 40px; }
+    .bm-sheet .form-select, .bm-sheet .form-control {
+        height: auto; min-height: 48px; font-size: 1rem; line-height: 1.4; padding-top: .6rem; padding-bottom: .6rem;
+    }
+    .bm-sheet .form-select { padding-right: 2.25rem; }
+    /* Mismos campos grandes en los otros modales de la página */
+    #fundsModal .form-select, #fundsModal .form-control, #repartoModal .form-select, #repartoModal .form-control {
+        height: auto; min-height: 44px; font-size: 1rem; line-height: 1.4;
+    }
+    #fundsModal .form-select, #repartoModal .form-select { padding-right: 2.25rem; }
+    .bm-kpi { font-size: 1.2rem; white-space: nowrap; }
+    @media (min-width: 992px) { .bm-kpi { font-size: 1.5rem; } }
+    .bm-sheet .input-group-text { font-size: 1rem; }
+    .bm-sheet #bmSave { background: var(--bm-accent); border-color: var(--bm-accent); min-height: 52px; border-radius: .85rem; }
+    .bm-sheet #bmSave:hover, .bm-sheet #bmSave:active { filter: brightness(.92); }
+
+    .bm-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+    .bm-tab {
+        border: 1.5px solid #dee2e6; background: #fff; border-radius: .8rem; padding: .65rem .25rem;
+        font-weight: 600; color: #495057; font-size: .95rem; line-height: 1.2;
+    }
+    .bm-tab.active { color: #fff; background: var(--tab-color); border-color: var(--tab-color); }
+
+    .bm-amount-wrap { display: flex; align-items: baseline; justify-content: center; gap: .25rem; padding: .25rem 0 .5rem; }
+    .bm-amount-wrap .bm-cur { font-size: 2rem; font-weight: 700; color: var(--bm-accent); }
+    #bmAmount {
+        border: 0; border-bottom: 2px solid var(--bm-accent); border-radius: 0; background: transparent; outline: 0;
+        text-align: center; font-size: 2.6rem; font-weight: 700; color: var(--bm-accent);
+        width: 62%; max-width: 240px; padding: 0; line-height: 1.2;
+    }
+    #bmAmount::placeholder { color: #ced4da; }
+
+    .bm-chip {
+        flex: 0 0 auto; border: 1.5px solid #dee2e6; background: #fff; border-radius: 999px;
+        padding: .35rem .9rem; font-size: .9rem; color: #495057; white-space: nowrap;
+    }
+    .bm-chip.active { background: var(--bm-accent); border-color: var(--bm-accent); color: #fff; }
+    .bm-chips { display: flex; flex-wrap: wrap; gap: .4rem; padding: .15rem 0 .4rem; }
+    #bmDates .bm-chip.active { background: #343a40; border-color: #343a40; }
+
+    .bm-split { border: 1px solid #dee2e6; border-radius: .75rem; padding: .7rem; background: #f8f9fa; }
+    .bm-split .input-group-text, .bm-split .form-control { min-height: 40px; }
+    .bm-fab {
+        position: fixed; right: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom)); z-index: 1030;
+        width: 58px; height: 58px; border: 0; border-radius: 50%; color: #fff; font-size: 1.5rem;
+        background: #0d6efd; box-shadow: 0 6px 18px rgba(13, 110, 253, .45);
+    }
+    .bm-fab:active { transform: scale(.94); }
+
+    @media (max-width: 575.98px) {
+        .bm-sheet .modal-content { border-radius: 0; }
+        #bmAmount { font-size: 2.8rem; }
+    }
 </style>
 
 <div class="row">
@@ -17,11 +76,8 @@
             <div class="card-header d-flex flex-wrap gap-2">
                 <h4 class="header-title mb-0 me-auto">Registros bancarios</h4>
                 <?php if ($canCreate): ?>
-                    <button class="btn btn-success btn-sm bm-open" data-mode="ingreso"><i class="fa-solid fa-arrow-down"></i> Ingreso</button>
-                    <button class="btn btn-danger btn-sm bm-open" data-mode="gasto"><i class="fa-solid fa-arrow-up"></i> Gasto</button>
-                    <button class="btn btn-primary btn-sm bm-open" data-mode="transferencia"><i class="fa-solid fa-right-left"></i> Transferencia</button>
-                    <button class="btn btn-warning btn-sm bm-open" data-mode="multiple"><i class="fa-solid fa-route"></i> Movimiento múltiple</button>
-                    <button class="btn btn-info btn-sm bm-open-reparto"><i class="fa-solid fa-shuffle"></i> Repartir en controles</button>
+                    <button class="btn btn-primary btn-sm bm-open d-none d-md-inline-block" data-mode="gasto"><i class="fa-solid fa-plus"></i> Registrar movimiento</button>
+                    <button class="btn btn-outline-secondary btn-sm bm-open-reparto d-none d-md-inline-block"><i class="fa-solid fa-shuffle"></i> Repartir en controles</button>
                 <?php endif; ?>
             </div>
             <div class="card-body">
@@ -89,7 +145,21 @@
                     <?= $this->include('bank_movements/_summary') ?>
                 </div>
 
-                <h5 class="mb-2">Historial</h5>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <h5 class="mb-0">Historial</h5>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Mes">
+                            <button type="button" class="btn btn-outline-secondary" id="pPrev" title="Mes anterior"><i class="fa-solid fa-chevron-left"></i></button>
+                            <button type="button" class="btn btn-outline-secondary" id="pLabel" style="min-width:140px" title="Volver al mes actual"></button>
+                            <button type="button" class="btn btn-outline-secondary" id="pNext" title="Mes siguiente"><i class="fa-solid fa-chevron-right"></i></button>
+                        </div>
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Períodos rápidos">
+                            <button type="button" class="btn btn-outline-primary" data-period="3m">3 meses</button>
+                            <button type="button" class="btn btn-outline-primary" data-period="year">Este año</button>
+                            <button type="button" class="btn btn-outline-primary" data-period="all">Todo</button>
+                        </div>
+                    </div>
+                </div>
                 <div id="table-container">
                     <?= $this->include('bank_movements/_results') ?>
                 </div>
@@ -99,132 +169,124 @@
 </div>
 
 <?php if ($canCreate): ?>
-<!-- Modal de movimiento (ingreso / gasto / transferencia / varios pasos) -->
-<div class="modal fade" id="movementModal" tabindex="-1" aria-labelledby="movementModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
-        <div class="modal-content">
+<!-- Registro rápido de movimientos (gasto / ingreso / transferencia) -->
+<div class="modal fade bm-sheet bm-mode-gasto" id="movementModal" tabindex="-1" aria-labelledby="movementModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+        <form class="modal-content" id="movementForm" autocomplete="off" novalidate>
             <div class="modal-header">
-                <h5 class="modal-title" id="movementModalLabel">Nuevo movimiento</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title" id="movementModalLabel">Registrar gasto</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
-            <form id="movementForm" autocomplete="off" novalidate>
-                <div class="modal-body">
-                    <div class="btn-group btn-group-sm mb-3 w-100" role="group" id="bmModeGroup">
-                        <input type="radio" class="btn-check" name="bm_mode" id="bmModeIngreso" value="ingreso">
-                        <label class="btn btn-outline-success" for="bmModeIngreso"><i class="fa-solid fa-arrow-down"></i> Ingreso</label>
-                        <input type="radio" class="btn-check" name="bm_mode" id="bmModeGasto" value="gasto">
-                        <label class="btn btn-outline-danger" for="bmModeGasto"><i class="fa-solid fa-arrow-up"></i> Gasto</label>
-                        <input type="radio" class="btn-check" name="bm_mode" id="bmModeTransfer" value="transferencia">
-                        <label class="btn btn-outline-primary" for="bmModeTransfer"><i class="fa-solid fa-right-left"></i> Transferencia</label>
-                        <input type="radio" class="btn-check" name="bm_mode" id="bmModeMultiple" value="multiple">
-                        <label class="btn btn-outline-warning" for="bmModeMultiple"><i class="fa-solid fa-route"></i> Múltiple</label>
+
+            <div class="modal-body pt-1">
+                <!-- Tipo -->
+                <div class="bm-tabs mb-3" id="bmTabs">
+                    <button type="button" class="bm-tab" data-mode="gasto" style="--tab-color:#dc3545"><i class="fa-solid fa-arrow-up"></i> Gasto</button>
+                    <button type="button" class="bm-tab" data-mode="ingreso" style="--tab-color:#198754"><i class="fa-solid fa-arrow-down"></i> Ingreso</button>
+                    <button type="button" class="bm-tab" data-mode="transferencia" style="--tab-color:#0d6efd"><i class="fa-solid fa-right-left"></i> Transferir</button>
+                </div>
+
+                <!-- Monto -->
+                <div class="bm-amount-wrap">
+                    <label class="visually-hidden" for="bmAmount">Monto</label>
+                    <span class="bm-cur">$</span>
+                    <input type="text" id="bmAmount" inputmode="decimal" placeholder="0.00" autocomplete="off" enterkeyhint="done">
+                </div>
+
+                <!-- Fecha -->
+                <div class="d-flex justify-content-center gap-2 mb-2" id="bmDates">
+                    <button type="button" class="bm-chip" data-d="0">Hoy</button>
+                    <button type="button" class="bm-chip" data-d="1">Ayer</button>
+                    <button type="button" class="bm-chip" data-d="x"><i class="fa-regular fa-calendar"></i> <span id="bmDateOther">Otra fecha</span></button>
+                </div>
+                <input type="date" id="bmDate" class="form-control mb-2 d-none">
+
+                <!-- Origen -->
+                <div id="bmFromWrap" class="mt-3 mb-3">
+                    <label class="form-label small fw-semibold mb-1" for="bmFrom" id="bmFromLabel">Pagué con</label>
+                    <select id="bmFrom" class="form-select"></select>
+                    <div class="bm-fundrow d-none mt-2">
+                        <label class="form-label small text-muted mb-1" for="bmFromFund">Control</label>
+                        <select id="bmFromFund" class="form-select"></select>
+                    </div>
+                </div>
+
+                <!-- Destino -->
+                <div id="bmToWrap" class="mt-3 mb-3 d-none">
+                    <label class="form-label small fw-semibold mb-1" for="bmTo" id="bmToLabel">Llega a</label>
+                    <select id="bmTo" class="form-select"></select>
+                    <div class="bm-fundrow d-none mt-2">
+                        <label class="form-label small text-muted mb-1" for="bmToFund">Control</label>
+                        <select id="bmToFund" class="form-select"></select>
                     </div>
 
-                    <div class="row g-2 mb-3">
-                        <div class="col-md-3">
-                            <label class="form-label small mb-1" for="bmDate">Fecha</label>
-                            <input type="date" id="bmDate" class="form-control">
-                        </div>
-                        <div class="col-md-9">
-                            <label class="form-label small mb-1" for="bmDescription">Descripción general</label>
-                            <input type="text" id="bmDescription" class="form-control" maxlength="255" placeholder="Ej: Pago de tarjeta BAC desde Cuscatlán">
-                        </div>
+                    <!-- Repartir lo que llega entre los controles de la cuenta -->
+                    <div class="mt-2 d-none" id="bmSplitToggleWrap">
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" id="bmSplitBtn"><i class="fa-solid fa-shuffle"></i> Repartir entre controles</button>
                     </div>
-
-                    <div id="bmHelp" class="alert alert-light border small py-2"></div>
-
-                    <div id="bmSteps"></div>
-
-                    <div class="d-flex justify-content-between mt-2">
-                        <button type="button" class="btn btn-outline-primary btn-sm" id="bmAddStep">
-                            <i class="fa-solid fa-plus"></i> Agregar paso (continúa desde el destino anterior)
-                        </button>
-                        <span class="small text-muted" id="bmStepCount"></span>
-                    </div>
-
-                    <hr>
-                    <div class="row g-3">
-                        <div class="col-lg-7">
-                            <div class="small text-muted mb-1">Recorrido</div>
-                            <div id="bmRoutePreview" class="d-flex flex-wrap gap-1"></div>
+                    <div class="bm-split d-none mt-2" id="bmSplit">
+                        <div class="d-flex align-items-center mb-2">
+                            <span class="small fw-semibold me-auto"><i class="fa-solid fa-shuffle me-1"></i>Repartir entre controles</span>
+                            <button type="button" class="btn btn-sm btn-link text-decoration-none p-0" id="bmSplitClose">Quitar reparto</button>
                         </div>
-                        <div class="col-lg-5">
-                            <div class="small text-muted mb-1">Efecto en saldos</div>
-                            <ul id="bmImpact" class="list-unstyled small mb-0"></ul>
+                        <div id="bmSplitRows"></div>
+                        <div class="d-flex justify-content-between small pt-2 border-top">
+                            <span>Sin asignar (lo que sobre)</span><strong id="bmSplitRest">$0.00</strong>
+                        </div>
+                        <div class="input-group input-group-sm mt-2">
+                            <input type="text" id="bmSplitNew" class="form-control" maxlength="100" placeholder="Crear un control nuevo">
+                            <button type="button" class="btn btn-outline-success" id="bmSplitAdd"><i class="fa-solid fa-plus"></i> Crear</button>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-success"><i class="fa-solid fa-check"></i> Guardar movimiento</button>
+
+                <!-- Categoría -->
+                <div id="bmCatWrap" class="mb-2">
+                    <div class="small fw-semibold mb-1">Categoría <span class="text-muted fw-normal">(opcional)</span></div>
+                    <div class="bm-chips" id="bmChips"></div>
+                    <input type="text" id="bmCatOther" class="form-control mt-1 d-none" maxlength="80" placeholder="Escribe la categoría">
                 </div>
-            </form>
-        </div>
+
+                <!-- Nota -->
+                <input type="text" id="bmNote" class="form-control mb-3" maxlength="255" placeholder="Nota (opcional)">
+
+                <!-- Comisión (solo si se pide) -->
+                <div id="bmFeeWrap" class="mb-3 d-none">
+                    <label class="form-label small fw-semibold mb-1" for="bmFee">Comisión que cobró el banco</label>
+                    <div class="input-group">
+                        <span class="input-group-text">$</span>
+                        <input type="text" id="bmFee" class="form-control" inputmode="decimal" placeholder="0.00">
+                    </div>
+                </div>
+
+                <!-- Pasos siguientes (el dinero sigue su camino) -->
+                <div id="bmExtra"></div>
+
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" id="bmFeeBtn"><i class="fa-solid fa-plus"></i> Comisión</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill d-none" id="bmAddStep"><i class="fa-solid fa-plus"></i> Otro paso</button>
+                </div>
+
+                <div id="bmSummary" class="small bg-light border rounded-3 p-2 d-none"></div>
+                <div id="bmError" class="alert alert-danger py-2 small mt-2 mb-0 d-none" role="alert"></div>
+            </div>
+
+            <div class="modal-footer flex-column align-items-stretch gap-1">
+                <button type="submit" class="btn btn-lg w-100 text-white fw-semibold" id="bmSave">Guardar gasto</button>
+                <button type="button" class="btn btn-link btn-sm text-decoration-none" id="bmSaveAgain">Guardar y registrar otro</button>
+            </div>
+        </form>
     </div>
 </div>
 
-<datalist id="bmCategories">
-    <?php foreach ($categories as $c): ?><option value="<?= esc($c) ?>"><?php endforeach; ?>
-</datalist>
-
-<template id="bmStepTpl">
-    <div class="bm-step-wrap">
-        <div class="bm-connector d-none"><i class="fa-solid fa-arrow-down"></i></div>
-        <div class="bm-step card mb-2">
-            <div class="card-body py-2">
-                <div class="d-flex mb-2">
-                    <span class="bm-step-number bg-primary text-white me-2"></span>
-                    <strong class="me-auto bm-step-title">Paso</strong>
-                    <button type="button" class="btn btn-sm btn-link text-danger bm-remove" title="Quitar paso"><i class="fa-solid fa-xmark"></i></button>
-                </div>
-                <div class="row g-2">
-                    <div class="col-md-4">
-                        <label class="form-label small mb-1">Sale de</label>
-                        <select class="form-select form-select-sm bm-from"></select>
-                        <div class="input-group input-group-sm mt-1 d-none bm-from-fund-wrap">
-                            <span class="input-group-text"><i class="fa-solid fa-folder text-warning"></i></span>
-                            <select class="form-select bm-from-fund" title="Control del que sale"></select>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label small mb-1">Llega a</label>
-                        <select class="form-select form-select-sm bm-to"></select>
-                        <div class="input-group input-group-sm mt-1 d-none bm-to-fund-wrap">
-                            <span class="input-group-text"><i class="fa-solid fa-folder text-warning"></i></span>
-                            <select class="form-select bm-to-fund" title="Control al que llega"></select>
-                        </div>
-                    </div>
-                    <div class="col-6 col-md-2">
-                        <label class="form-label small mb-1">Monto</label>
-                        <div class="input-group input-group-sm">
-                            <span class="input-group-text">$</span>
-                            <input type="number" class="form-control bm-amount" min="0.01" step="0.01" placeholder="0.00">
-                        </div>
-                    </div>
-                    <div class="col-6 col-md-2">
-                        <label class="form-label small mb-1">Comisión <span class="text-muted">(opc.)</span></label>
-                        <div class="input-group input-group-sm">
-                            <span class="input-group-text">$</span>
-                            <input type="number" class="form-control bm-fee" min="0" step="0.01" placeholder="0.00">
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label small mb-1">Categoría</label>
-                        <input type="text" class="form-control form-control-sm bm-category" list="bmCategories" maxlength="80" placeholder="Ej: Alimentación">
-                    </div>
-                    <div class="col-md-8">
-                        <label class="form-label small mb-1">Concepto</label>
-                        <input type="text" class="form-control form-control-sm bm-concept" maxlength="255" placeholder="Detalle de este paso">
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</template>
+<!-- Botón flotante para registrar rápido desde el celular -->
+<button type="button" class="bm-fab bm-open d-md-none" data-mode="gasto" aria-label="Registrar movimiento">
+    <i class="fa-solid fa-plus"></i>
+</button>
 
 <!-- Modal: administrar controles de una cuenta -->
 <div class="modal fade" id="fundsModal" tabindex="-1" aria-labelledby="fundsModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-scrollable">
+    <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="fundsModalLabel">Controles de la cuenta</h5>
@@ -252,7 +314,7 @@
 
 <!-- Modal: repartir dinero entre controles de una cuenta -->
 <div class="modal fade" id="repartoModal" tabindex="-1" aria-labelledby="repartoModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="repartoModalLabel">Repartir entre controles</h5>
@@ -278,7 +340,7 @@
                         Mover dinero entre controles no cambia el saldo del banco; solo cambia cómo está repartido.
                     </div>
                     <table class="table table-sm align-middle mb-2">
-                        <thead><tr><th>Control</th><th class="text-end">Saldo actual</th><th style="width: 160px">Asignar</th><th class="text-end">Quedará</th></tr></thead>
+                        <thead><tr><th>Control</th><th class="text-end d-none d-sm-table-cell">Saldo actual</th><th style="min-width: 130px">Asignar</th><th class="text-end d-none d-sm-table-cell">Quedará</th></tr></thead>
                         <tbody id="rpRows"></tbody>
                     </table>
                     <div class="d-flex justify-content-between border-top pt-2">
@@ -302,8 +364,40 @@
 <?php endif; ?>
 
 <!-- Modal: cálculo de interés día por día -->
+<!-- Editar movimiento -->
+<div class="modal fade" id="editModal" tabindex="-1" aria-labelledby="editModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="editModalLabel"><i class="fa-solid fa-pen me-2"></i>Modificar movimiento <span id="editId" class="text-muted"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-2 mb-3">
+                    <div class="col-5 col-md-3">
+                        <label class="form-label small mb-1" for="editDate">Fecha</label>
+                        <input type="date" id="editDate" class="form-control">
+                    </div>
+                    <div class="col-12 col-md-9">
+                        <label class="form-label small mb-1" for="editDesc">Descripción</label>
+                        <input type="text" id="editDesc" class="form-control" maxlength="255">
+                    </div>
+                </div>
+                <div id="editSteps"></div>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="editAddStep"><i class="fa-solid fa-plus"></i> Agregar paso</button>
+                <datalist id="editCats"></datalist>
+                <div class="alert alert-danger py-2 mt-3 mb-0 d-none" id="editError"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="editSave"><i class="fa-solid fa-floppy-disk"></i> Guardar cambios</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="modal fade" id="interestModal" tabindex="-1" aria-labelledby="interestModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="interestModalLabel">Cálculo de interés</h5>
@@ -322,6 +416,8 @@ document.addEventListener('DOMContentLoaded', function () {
         entities: '<?= base_url('bank-movements/entities') ?>',
         create:   '<?= base_url('bank-movements/create') ?>',
         remove:   '<?= base_url('bank-movements/delete') ?>',
+        update:   '<?= base_url('bank-movements/update') ?>',
+        show:     '<?= base_url('bank-movements/show') ?>',
         interest: '<?= base_url('bank-movements/interest') ?>',
         fundSave: '<?= base_url('bank-movements/funds/save') ?>',
         fundDel:  '<?= base_url('bank-movements/funds/delete') ?>',
@@ -381,6 +477,12 @@ document.addEventListener('DOMContentLoaded', function () {
             .then(html => { summaryContainer.innerHTML = html; bindSummary(); });
     }
 
+    // Si la fecha guardada queda fuera del rango filtrado, se amplía para que el registro se vea
+    function revealDate(d) {
+        if (!d) return;
+        if (f.from.value && d < f.from.value) f.from.value = d;
+        if (f.to.value && d > f.to.value) f.to.value = d;
+    }
     function reloadAll(page) { loadResults(page || 1); loadSummary(); }
 
     function bindResults() {
@@ -393,6 +495,7 @@ document.addEventListener('DOMContentLoaded', function () {
         tableContainer.querySelectorAll('.toggle-legs').forEach(btn => {
             btn.onclick = () => document.querySelector(btn.dataset.target)?.classList.toggle('d-none');
         });
+        tableContainer.querySelectorAll('.edit-op').forEach(btn => { btn.onclick = () => openEdit(btn.dataset.id); });
         tableContainer.querySelectorAll('.delete-op').forEach(btn => { btn.onclick = () => deleteOperation(btn.dataset.id); });
     }
 
@@ -475,103 +578,106 @@ document.addEventListener('DOMContentLoaded', function () {
         if (btn) loadInterest(btn.dataset.account, btn.dataset.month);
     });
 
-    // ---------------- Modal de movimiento ----------------
+    // ---------------- Registro rápido de movimientos ----------------
     const modalEl = document.getElementById('movementModal');
     if (!modalEl) return;
 
+    // Los modales cuelgan directo del body: así ningún contenedor del layout los recorta ni los tapa.
+    document.querySelectorAll('.modal').forEach(m => document.body.appendChild(m));
+
     let entities = <?= json_encode($entities, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
-    let mode = 'multiple';
-    const stepsBox = document.getElementById('bmSteps');
-    const tpl      = document.getElementById('bmStepTpl');
-    const addBtn   = document.getElementById('bmAddStep');
-    const form     = document.getElementById('movementForm');
-    const modal    = new bootstrap.Modal(modalEl);
+    let serverCategories = <?= json_encode($categories, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 
-    const titles = {
-        ingreso: 'Registrar ingreso',
-        gasto: 'Registrar gasto',
-        transferencia: 'Transferencia entre cuentas / tarjetas',
-        multiple: 'Movimiento múltiple',
-    };
-    const helps = {
-        ingreso: 'Dinero que entra desde fuera (salario, venta, etc.) a una cuenta o tarjeta.',
-        gasto: 'Dinero que sale como gasto desde una cuenta o tarjeta. Las tarjetas de débito descuentan de su cuenta asociada; las de crédito suman a su deuda.',
-        transferencia: 'Pasa dinero de una cuenta o tarjeta a otra. Para pagar una tarjeta de crédito, elige la cuenta como origen y la tarjeta como destino.',
-        multiple: 'Encadena pasos: por ejemplo, sale de una cuenta, pasa por otra y termina en una tercera o como gasto. Cada paso nuevo parte del destino del paso anterior.',
+    const modal = new bootstrap.Modal(modalEl);
+    const form  = document.getElementById('movementForm');
+    const byId  = id => document.getElementById(id);
+    const el = {
+        amount: byId('bmAmount'), from: byId('bmFrom'), fromFund: byId('bmFromFund'),
+        to: byId('bmTo'), toFund: byId('bmToFund'), note: byId('bmNote'), fee: byId('bmFee'),
+        date: byId('bmDate'), catOther: byId('bmCatOther'), chips: byId('bmChips'),
+        extra: byId('bmExtra'), summary: byId('bmSummary'), error: byId('bmError'),
+        save: byId('bmSave'), again: byId('bmSaveAgain'),
+        splitBtn: byId('bmSplitBtn'), splitWrap: byId('bmSplitToggleWrap'), split: byId('bmSplit'),
+        splitRows: byId('bmSplitRows'), splitRest: byId('bmSplitRest'), splitNew: byId('bmSplitNew'),
     };
 
+    const MODES = {
+        gasto:         { title: 'Registrar gasto',        save: 'Guardar gasto',         fromLabel: 'Pagué con' },
+        ingreso:       { title: 'Registrar ingreso',      save: 'Guardar ingreso',       toLabel: 'Entra a' },
+        transferencia: { title: 'Transferir dinero',      save: 'Guardar transferencia', fromLabel: 'Sale de', toLabel: 'Llega a' },
+    };
+    const BASE_CATS = {
+        gasto:   ['Alimentación', 'Transporte', 'Servicios', 'Salud', 'Entretenimiento', 'Renta'],
+        ingreso: ['Salario', 'Intereses', 'Ventas', 'Ahorro'],
+    };
+    const HIDDEN_CATS = ['Reparto', 'Comisión', 'Pago de tarjeta'];
+
+    let mode = 'gasto';
+    let category = '';
+    let showFee = false;
+    let saving = false;
+    let splitOn = false;
+
+    // ---------- Utilidades ----------
+    function money(v) {
+        const n = Number(v) || 0;
+        return (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function parseAmt(v) { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return isFinite(n) ? n : 0; }
+    const pad = n => String(n).padStart(2, '0');
+    const fmtYmd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    function todayStr() { return fmtYmd(new Date()); }
+    function addDays(str, n) { const d = new Date(str + 'T12:00:00'); d.setDate(d.getDate() + n); return fmtYmd(d); }
+    function remembered(key) { try { return localStorage.getItem('bm_' + key) || ''; } catch (e) { return ''; } }
+    function remember(key, val) { try { if (val) localStorage.setItem('bm_' + key, val); } catch (e) {} }
+
+    // Solo dígitos y un punto con máximo 2 decimales
+    function cleanDecimal(input) {
+        let v = input.value.replace(/[^\d.]/g, '');
+        const p = v.split('.');
+        if (p.length > 2) v = p[0] + '.' + p.slice(1).join('');
+        const q = v.split('.');
+        if (q[1] !== undefined) v = q[0] + '.' + q[1].slice(0, 2);
+        if (v !== input.value) input.value = v;
+    }
+
+    // ---------- Cuentas, tarjetas y controles ----------
     function labelOf(value) {
-        if (value === 'external') return 'Ingreso externo';
-        if (value === 'expense') return 'Gasto';
-        if (value && value.includes('#')) {
-            const [acc, fund] = value.split('#');
-            return labelOf(acc) + ' · ' + fundName(acc, fund);
-        }
         for (const g of ['accounts', 'credit', 'debit']) {
             const o = (entities[g] || []).find(x => x.value === value);
             if (o) return o.label;
         }
         return '—';
     }
-
-    // Clave de saldo: las tarjetas de débito afectan a su cuenta asociada
+    // Las tarjetas de débito afectan a su cuenta asociada
     function balanceKey(value) {
         const d = (entities.debit || []).find(x => x.value === value);
         return d && d.account ? d.account : value;
     }
-
-    // Cuenta (con sus controles) que afecta un origen/destino; null si no es cuenta
     function accountOf(value) {
         const key = balanceKey(value);
         return (entities.accounts || []).find(a => a.value === key) || null;
     }
-
     function activeFunds(acc) { return acc ? acc.funds.filter(f => !f.archived) : []; }
-
-    function fundName(accValue, fundId) {
+    function fundName(acc, fundId) {
         if (!fundId || fundId === '0') return 'Sin asignar';
-        const acc = accountOf(accValue);
         const fu = acc && acc.funds.find(f => String(f.id) === String(fundId));
         return fu ? fu.name : 'Control #' + fundId;
     }
-
-    // Clave de saldo incluyendo el control cuando la cuenta tiene controles
+    // Clave de saldo: incluye el control cuando la cuenta tiene controles
     function fundKey(value, fund) {
         const acc = accountOf(value);
         if (!acc || !acc.funds.length) return balanceKey(value);
         return acc.value + '#' + (fund || '0');
     }
 
-    function fillFund(node, side, selected) {
-        const value = node.querySelector('.bm-' + side).value;
-        const wrap  = node.querySelector('.bm-' + side + '-fund-wrap');
-        const sel   = node.querySelector('.bm-' + side + '-fund');
-        const acc   = accountOf(value);
-        const list  = activeFunds(acc);
-        if (selected === undefined) selected = sel.value;
-
-        if (!list.length) {
-            wrap.classList.add('d-none');
-            sel.innerHTML = '';
-            return;
-        }
-        sel.innerHTML = '<option value="">Sin asignar (' + money(acc.unassigned) + ')</option>' +
-            list.map(f => '<option value="' + f.id + '">' + escHtml(f.name) + ' (' + money(f.balance) + ')</option>').join('');
-        sel.value = list.some(f => String(f.id) === String(selected)) ? String(selected) : '';
-        wrap.classList.remove('d-none');
-    }
-
-    function buildOptions(select, side, selected) {
-        const parts = ['<option class="mb-3" value="">Seleccionar…</option>'];
-        const allowExternal = side === 'from' && mode !== 'gasto' && mode !== 'transferencia';
-        const allowExpense  = side === 'to' && mode !== 'ingreso' && mode !== 'transferencia';
-
-        if (allowExternal) parts.push('<option class="mb-3" value="external">⬇ Ingreso externo</option>');
+    function optionsHtml(withExpense) {
+        const parts = ['<option value="">Seleccionar…</option>'];
         const group = (label, list) => {
             if (!list || !list.length) return;
             parts.push('<optgroup label="' + label + '">');
             list.forEach(o => parts.push(
-                '<option class="mb-3" value="' + escHtml(o.value) + '"' + (o.disabled ? ' disabled' : '') + '>' +
+                '<option value="' + escHtml(o.value) + '"' + (o.disabled ? ' disabled' : '') + '>' +
                 escHtml(o.label) + (o.disabled ? ' (sin cuenta asociada)' : '') + (o.inactive ? ' (inactiva)' : '') + '</option>'
             ));
             parts.push('</optgroup>');
@@ -579,178 +685,417 @@ document.addEventListener('DOMContentLoaded', function () {
         group('Cuentas bancarias', entities.accounts);
         group('Tarjetas de crédito', entities.credit);
         group('Tarjetas de débito', entities.debit);
-        if (allowExpense) parts.push('<option class="mb-3" value="expense">⬆ Gasto (sale del sistema)</option>');
+        if (withExpense) parts.push('<option value="expense">⬆ Gasto (sale del sistema)</option>');
+        return parts.join('');
+    }
 
-        select.innerHTML = parts.join('');
-        if (selected && select.querySelector('option[value="' + CSS.escape(selected) + '"]:not([disabled])')) {
-            select.value = selected;
+    function fillSelect(select, withExpense, wanted) {
+        const keep = wanted !== undefined ? wanted : select.value;
+        select.innerHTML = optionsHtml(withExpense);
+        const ok = Array.from(select.options).find(o => o.value === keep && !o.disabled);
+        select.value = ok ? keep : '';
+    }
+
+    function fillFund(fundSel, accValue, preferred) {
+        const row  = fundSel.closest('.bm-fundrow');
+        const acc  = accountOf(accValue);
+        const list = activeFunds(acc);
+        const keep = preferred !== undefined ? preferred : fundSel.value;
+        if (!list.length) {
+            row.classList.add('d-none');
+            fundSel.innerHTML = '';
+            return;
         }
+        fundSel.innerHTML = '<option value="">Sin asignar (' + money(acc.unassigned) + ')</option>' +
+            list.map(f => '<option value="' + f.id + '">' + escHtml(f.name) + ' (' + money(f.balance) + ')</option>').join('');
+        fundSel.value = list.some(f => String(f.id) === String(keep)) ? String(keep) : '';
+        row.classList.remove('d-none');
     }
 
-    function steps() { return Array.from(stepsBox.querySelectorAll('.bm-step-wrap')); }
-
-    function addStep(prefill = {}) {
-        const node = tpl.content.firstElementChild.cloneNode(true);
-        stepsBox.appendChild(node);
-        buildOptions(node.querySelector('.bm-from'), 'from', prefill.from);
-        buildOptions(node.querySelector('.bm-to'), 'to', prefill.to);
-        if (prefill.amount) node.querySelector('.bm-amount').value = prefill.amount;
-        if (prefill.category) node.querySelector('.bm-category').value = prefill.category;
-        if (prefill.concept) node.querySelector('.bm-concept').value = prefill.concept;
-
-        node.querySelector('.bm-remove').addEventListener('click', () => { node.remove(); refresh(); });
-        node.querySelectorAll('input').forEach(el => el.addEventListener('input', refresh));
-        node.querySelector('.bm-from').addEventListener('change', () => fillFund(node, 'from', ''));
-        node.querySelector('.bm-to').addEventListener('change', () => fillFund(node, 'to', ''));
-        node.querySelectorAll('select').forEach(el => el.addEventListener('change', refresh));
-        applyLocks();
-        fillFund(node, 'from', prefill.fromFund || '');
-        fillFund(node, 'to', prefill.toFund || '');
-        refresh();
-        return node;
-    }
-
-    // Ingreso: el origen siempre es externo. Gasto: el destino siempre es gasto.
-    function applyLocks() {
-        steps().forEach(node => {
-            const from = node.querySelector('.bm-from');
-            const to   = node.querySelector('.bm-to');
-            buildOptions(from, 'from', from.value);
-            buildOptions(to, 'to', to.value);
-            from.disabled = false;
-            to.disabled = false;
-            if (mode === 'ingreso') { from.value = 'external'; from.disabled = true; }
-            if (mode === 'gasto')   { to.value = 'expense'; to.disabled = true; }
-            fillFund(node, 'from');
-            fillFund(node, 'to');
-        });
-    }
-
-    function setMode(newMode, resetSteps) {
+    // ---------- Tipo de movimiento ----------
+    function applyMode(newMode) {
         mode = newMode;
-        document.querySelector('#bmModeGroup input[value="' + mode + '"]').checked = true;
-        document.getElementById('movementModalLabel').textContent = titles[mode];
-        document.getElementById('bmHelp').textContent = helps[mode];
-        if (resetSteps) {
-            stepsBox.innerHTML = '';
-            addStep();
-            if (mode === 'multiple') addStep();
+        const m = MODES[mode];
+        modalEl.classList.remove('bm-mode-gasto', 'bm-mode-ingreso', 'bm-mode-transferencia');
+        modalEl.classList.add('bm-mode-' + mode);
+        byId('movementModalLabel').textContent = m.title;
+        el.save.textContent = m.save;
+        document.querySelectorAll('#bmTabs .bm-tab').forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
+        byId('bmFromWrap').classList.toggle('d-none', mode === 'ingreso');
+        byId('bmToWrap').classList.toggle('d-none', mode === 'gasto');
+        byId('bmFromLabel').textContent = m.fromLabel || '';
+        byId('bmToLabel').textContent = m.toLabel || '';
+        byId('bmCatWrap').classList.toggle('d-none', mode === 'transferencia');
+        if (mode === 'gasto') el.extra.innerHTML = '';
+        if (mode === 'ingreso') { el.fee.value = ''; showFee = false; }
+    }
+
+    // ---------- Fecha ----------
+    function setDate(str) {
+        el.date.value = str;
+        const today = todayStr();
+        const which = str === today ? '0' : (str === addDays(today, -1) ? '1' : 'x');
+        byId('bmDates').querySelectorAll('.bm-chip').forEach(c => c.classList.toggle('active', c.dataset.d === which));
+        el.date.classList.toggle('d-none', which !== 'x');
+        byId('bmDateOther').textContent = which === 'x' ? str.split('-').reverse().join('/') : 'Otra fecha';
+    }
+    byId('bmDates').addEventListener('click', e => {
+        const chip = e.target.closest('.bm-chip');
+        if (!chip) return;
+        if (chip.dataset.d === 'x') {
+            el.date.classList.remove('d-none');
+            chip.parentElement.querySelectorAll('.bm-chip').forEach(c => c.classList.toggle('active', c === chip));
+            el.date.focus();
+            try { el.date.showPicker(); } catch (err) {}
+        } else {
+            setDate(addDays(todayStr(), -parseInt(chip.dataset.d, 10)));
         }
-        applyLocks();
-        refresh();
+    });
+    el.date.addEventListener('change', () => setDate(el.date.value || todayStr()));
+
+    // ---------- Categorías ----------
+    function categoryList() {
+        const base  = BASE_CATS[mode] || [];
+        const other = serverCategories.filter(c => !BASE_CATS.gasto.includes(c) && !BASE_CATS.ingreso.includes(c) && !HIDDEN_CATS.includes(c));
+        const list  = base.concat(other);
+        if (category && !list.includes(category)) list.push(category);
+        return list;
     }
-
-    function refresh() {
-        const list = steps();
-        const multi = list.length > 1;
-        list.forEach((node, i) => {
-            node.querySelector('.bm-step-number').textContent = i + 1;
-            node.querySelector('.bm-step-title').textContent = multi ? 'Paso ' + (i + 1) : 'Detalle';
-            node.querySelector('.bm-connector').classList.toggle('d-none', i === 0);
-            node.querySelector('.bm-remove').classList.toggle('invisible', list.length === 1);
-
-            const from = node.querySelector('.bm-from').value;
-            const to   = node.querySelector('.bm-to').value;
-            const card = node.querySelector('.bm-step');
-            card.classList.toggle('bm-step-income', from === 'external');
-            card.classList.toggle('bm-step-expense', to === 'expense');
-            const fee = node.querySelector('.bm-fee');
-            fee.disabled = from === 'external';
-            if (fee.disabled) fee.value = '';
-        });
-
-        const last = list[list.length - 1];
-        addBtn.disabled = !last || last.querySelector('.bm-to').value === 'expense' || list.length >= 20;
-        document.getElementById('bmStepCount').textContent = list.length + (list.length === 1 ? ' paso' : ' pasos');
-
-        renderPreview();
+    function renderChips() {
+        if (mode === 'transferencia') return;
+        el.chips.innerHTML = categoryList().map(c =>
+            '<button type="button" class="bm-chip' + (c === category ? ' active' : '') + '" data-cat="' + escHtml(c) + '">' + escHtml(c) + '</button>'
+        ).join('') + '<button type="button" class="bm-chip" data-other="1">＋ Otra</button>';
     }
-
-    function collect() {
-        return steps().map(node => ({
-            from: node.querySelector('.bm-from').value,
-            to: node.querySelector('.bm-to').value,
-            from_fund: node.querySelector('.bm-from-fund').value,
-            to_fund: node.querySelector('.bm-to-fund').value,
-            amount: node.querySelector('.bm-amount').value,
-            fee: node.querySelector('.bm-fee').value,
-            category: node.querySelector('.bm-category').value.trim(),
-            concept: node.querySelector('.bm-concept').value.trim(),
-        }));
-    }
-
-    function money(v) { return '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-
-    function renderPreview() {
-        const data = collect();
-        const chip = (value, fund) => {
-            const cls = value === 'external' ? 'bg-success' : value === 'expense' ? 'bg-danger' : value ? 'bg-secondary' : 'bg-light text-muted border';
-            let label = value ? labelOf(value) : '?';
-            const acc = value ? accountOf(value) : null;
-            if (acc && acc.funds.length) label += ' · ' + fundName(acc.value, fund);
-            return '<span class="badge ' + cls + '">' + escHtml(label) + '</span>';
-        };
-        const arrow = amt => '<span class="text-muted small mx-1">— ' + (amt > 0 ? money(amt) : '') + ' →</span>';
-        let html = '';
-        data.forEach((s, i) => {
-            const prev = data[i - 1];
-            if (i === 0 || prev.to !== s.from || prev.to_fund !== s.from_fund) html += (i ? '<span class="text-muted mx-1">|</span>' : '') + chip(s.from, s.from_fund);
-            html += arrow(parseFloat(s.amount) || 0) + chip(s.to, s.to_fund);
-        });
-        document.getElementById('bmRoutePreview').innerHTML = html;
-
-        // Efecto neto por cuenta / tarjeta
-        const impact = {};
-        const add = (k, v) => { if (!k || k === 'external' || k === 'expense') return; impact[k] = (impact[k] || 0) + v; };
-        let income = 0, expense = 0;
-        data.forEach(s => {
-            const amt = parseFloat(s.amount) || 0, fee = parseFloat(s.fee) || 0;
-            add(fundKey(s.from, s.from_fund), -amt - fee);
-            add(fundKey(s.to, s.to_fund), amt);
-            if (s.from === 'external') income += amt;
-            if (s.to === 'expense') expense += amt;
-            expense += fee;
-        });
-        const rows = Object.entries(impact).filter(([, v]) => Math.abs(v) >= 0.005).map(([k, v]) =>
-            '<li class="d-flex justify-content-between"><span>' + escHtml(labelOf(k)) + '</span><strong class="' + (v < 0 ? 'text-danger' : 'text-success') + '">' + (v < 0 ? '-' : '+') + money(Math.abs(v)) + '</strong></li>');
-        if (income)  rows.push('<li class="d-flex justify-content-between border-top mt-1 pt-1"><span>Ingreso registrado</span><strong class="text-success">' + money(income) + '</strong></li>');
-        if (expense) rows.push('<li class="d-flex justify-content-between' + (income ? '' : ' border-top mt-1 pt-1') + '"><span>Gasto registrado</span><strong class="text-danger">' + money(expense) + '</strong></li>');
-        document.getElementById('bmImpact').innerHTML = rows.join('') || '<li class="text-muted">Completa los pasos para ver el efecto.</li>';
-    }
-
-    addBtn.addEventListener('click', () => {
-        const list = steps();
-        const prev = list[list.length - 1];
-        const prefill = {};
-        if (prev) {
-            const prevTo = prev.querySelector('.bm-to').value;
-            if (prevTo && prevTo !== 'expense') {
-                prefill.from = prevTo;
-                prefill.fromFund = prev.querySelector('.bm-to-fund').value;
-            }
-            prefill.amount = prev.querySelector('.bm-amount').value;
+    el.chips.addEventListener('click', e => {
+        const chip = e.target.closest('.bm-chip');
+        if (!chip) return;
+        if (chip.dataset.other) {
+            el.catOther.classList.remove('d-none');
+            el.catOther.focus();
+            return;
         }
-        if (mode !== 'multiple') setMode('multiple', false);
-        addStep(prefill);
+        category = category === chip.dataset.cat ? '' : chip.dataset.cat;
+        el.catOther.classList.add('d-none');
+        el.catOther.value = '';
+        renderChips();
+    });
+    el.catOther.addEventListener('input', () => {
+        category = el.catOther.value.trim();
+        el.chips.querySelectorAll('.bm-chip').forEach(c => c.classList.remove('active'));
     });
 
-    document.querySelectorAll('#bmModeGroup input').forEach(r => r.addEventListener('change', () => {
-        // Ingreso / gasto / transferencia son de un solo paso: se conserva el primero
-        if (r.value !== 'multiple') steps().slice(1).forEach(n => n.remove());
-        setMode(r.value, steps().length === 0);
-    }));
+    // ---------- Pasos siguientes ----------
+    function extraNodes() { return Array.from(el.extra.querySelectorAll('.bm-extra-card')); }
 
-    function todayStr() {
-        const now = new Date();
-        return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    function addExtra(amount) {
+        const node = document.createElement('div');
+        node.className = 'bm-extra-card border rounded-3 p-2 mb-2 bg-light';
+        node.innerHTML =
+            '<div class="d-flex align-items-center mb-1">' +
+                '<span class="small fw-semibold text-muted me-auto"><i class="fa-solid fa-arrow-turn-down me-1"></i>Luego pasa a</span>' +
+                '<button type="button" class="btn btn-sm btn-link text-danger p-0 ex-del" aria-label="Quitar paso"><i class="fa-solid fa-xmark"></i></button>' +
+            '</div>' +
+            '<select class="form-select ex-to mb-2"></select>' +
+            '<div class="bm-fundrow d-none mb-2"><label class="form-label small text-muted mb-1">Control</label><select class="form-select ex-fund"></select></div>' +
+            '<div class="input-group"><span class="input-group-text">$</span>' +
+            '<input type="text" inputmode="decimal" class="form-control ex-amount" placeholder="Monto"></div>';
+        el.extra.appendChild(node);
+        fillSelect(node.querySelector('.ex-to'), true, '');
+        fillFund(node.querySelector('.ex-fund'), '', '');
+        node.querySelector('.ex-amount').value = amount ? String(amount) : '';
+        node.querySelector('.ex-to').focus();
+        refresh();
+    }
+    el.extra.addEventListener('change', e => {
+        const to = e.target.closest('.ex-to');
+        if (to) fillFund(to.closest('.bm-extra-card').querySelector('.ex-fund'), to.value, '');
+        refresh();
+    });
+    el.extra.addEventListener('input', e => {
+        if (e.target.classList.contains('ex-amount')) cleanDecimal(e.target);
+        refresh();
+    });
+    el.extra.addEventListener('click', e => {
+        const del = e.target.closest('.ex-del');
+        if (del) { del.closest('.bm-extra-card').remove(); refresh(); }
+    });
+
+    // ---------- Pasos del formulario -> arreglo para el servidor ----------
+    function effectiveCategory(toValue) {
+        if (mode === 'transferencia') {
+            return (entities.credit || []).some(c => c.value === toValue) ? 'Pago de tarjeta' : '';
+        }
+        return category;
     }
 
+    function stepsFromForm() {
+        const first = {
+            amount: parseAmt(el.amount.value),
+            fee: mode === 'ingreso' ? 0 : parseAmt(el.fee.value),
+            concept: '',
+        };
+        if (mode === 'gasto') {
+            Object.assign(first, { from: el.from.value, from_fund: el.fromFund.value, to: 'expense', to_fund: '' });
+        } else if (mode === 'ingreso') {
+            Object.assign(first, { from: 'external', from_fund: '', to: el.to.value, to_fund: el.toFund.value });
+        } else {
+            Object.assign(first, { from: el.from.value, from_fund: el.fromFund.value, to: el.to.value, to_fund: el.toFund.value });
+        }
+        first.category = effectiveCategory(first.to);
+
+        // Reparto entre controles: un paso por control, todos salen del mismo origen
+        if (splitOn && splitAvailable() && first.amount > 0) {
+            const parts = splitParts();
+            const sum = parts.reduce((a, p) => a + p.v, 0);
+            const rest = Math.round((first.amount - sum) * 100) / 100;
+            if (rest > 0.004) parts.push({ fund: '', v: rest });
+            if (parts.length) {
+                return parts.map((p, i) => Object.assign({}, first, { to_fund: p.fund, amount: p.v, fee: i === 0 ? first.fee : 0 }));
+            }
+        }
+
+        const steps = [first];
+        let prev = first;
+        extraNodes().forEach(n => {
+            const s = {
+                from: prev.to, from_fund: prev.to_fund,
+                to: n.querySelector('.ex-to').value, to_fund: n.querySelector('.ex-fund').value,
+                amount: parseAmt(n.querySelector('.ex-amount').value), fee: 0, category: '', concept: '',
+            };
+            steps.push(s);
+            prev = s;
+        });
+        return steps;
+    }
+
+    function validate(steps) {
+        const f = steps[0];
+        const total = parseAmt(el.amount.value);   // con reparto, steps[0] es solo el primer pedazo
+        if (!(total > 0)) return ['Escribe el monto.', el.amount];
+        if (mode !== 'ingreso' && !f.from) return [mode === 'gasto' ? 'Elige con qué pagaste.' : 'Elige de dónde sale el dinero.', el.from];
+        if (mode !== 'gasto' && !f.to) return ['Elige a dónde llega el dinero.', el.to];
+        if (splitOn && splitAvailable()) {
+            const sum = splitParts().reduce((a, p) => a + p.v, 0);
+            if (sum - total > 0.005) {
+                return ['El reparto (' + money(sum) + ') supera el monto (' + money(total) + ').', el.splitRows.querySelector('.sp-amount') || el.amount];
+            }
+        }
+        const nodes = extraNodes();
+        const exSel = i => nodes[i - 1] ? nodes[i - 1].querySelector('.ex-to') : el.to;
+        for (let i = 1; i < steps.length && nodes.length; i++) {
+            if (!steps[i].to) return ['Paso ' + (i + 1) + ': elige a dónde pasa el dinero.', exSel(i)];
+            if (!(steps[i].amount > 0)) return ['Paso ' + (i + 1) + ': escribe el monto.', nodes[i - 1].querySelector('.ex-amount')];
+        }
+        for (let i = 0; i < steps.length; i++) {
+            const s = steps[i];
+            if (s.from !== 'external' && s.to !== 'expense' && fundKey(s.from, s.from_fund) === fundKey(s.to, s.to_fund)) {
+                return [(steps.length > 1 ? 'Paso ' + (i + 1) + ': ' : '') + 'el origen y el destino son la misma cuenta y el mismo control.', i === 0 ? el.to : exSel(i)];
+            }
+        }
+        return null;
+    }
+
+    function showError(msg, target) {
+        el.error.textContent = msg;
+        el.error.classList.remove('d-none');
+        if (target) { target.classList.add('is-invalid'); target.focus(); }
+    }
+    function clearError() {
+        el.error.classList.add('d-none');
+        form.querySelectorAll('.is-invalid').forEach(x => x.classList.remove('is-invalid'));
+    }
+
+    // ---------- Resumen de saldos ----------
+    function renderSummary() {
+        const steps = stepsFromForm().filter(s => s.amount > 0 && s.from && s.to);
+        const acct = {}, funds = {}, cards = {};
+        const add = (value, fund, delta) => {
+            if (!value || value === 'external' || value === 'expense') return;
+            const acc = accountOf(value);
+            if (acc) {
+                acct[acc.value] = (acct[acc.value] || 0) + delta;
+                if (acc.funds.length) { const k = acc.value + '#' + (fund || '0'); funds[k] = (funds[k] || 0) + delta; }
+            } else {
+                cards[value] = (cards[value] || 0) + delta;
+            }
+        };
+        steps.forEach(s => { add(s.from, s.from_fund, -(s.amount + s.fee)); add(s.to, s.to_fund, s.amount); });
+
+        const line = (label, before, after, extra) =>
+            '<div class="d-flex justify-content-between gap-2' + (extra || '') + '"><span class="text-truncate">' + escHtml(label) + '</span>' +
+            '<span class="text-nowrap text-muted">' + money(before) + ' → <strong class="' + (after < 0 ? 'text-danger' : 'text-dark') + '">' + money(after) + '</strong></span></div>';
+
+        const rows = [];
+        Object.keys(acct).forEach(k => {
+            const acc = entities.accounts.find(a => a.value === k);
+            rows.push(line(acc.label, acc.balance, acc.balance + acct[k]));
+            Object.keys(funds).filter(fk => fk.startsWith(k + '#')).forEach(fk => {
+                const id = fk.split('#')[1];
+                const before = id === '0' ? acc.unassigned : (acc.funds.find(x => String(x.id) === id) || { balance: 0 }).balance;
+                rows.push(line('↳ ' + fundName(acc, id), before, before + funds[fk], ' ps-3 small'));
+            });
+        });
+        Object.keys(cards).forEach(k => {
+            const c = (entities.credit || []).find(x => x.value === k);
+            if (!c) return;
+            const debt = -(c.balance || 0);
+            rows.push(line(c.label + ' · deuda', debt, debt - cards[k]));
+        });
+
+        el.summary.innerHTML = rows.join('');
+        el.summary.classList.toggle('d-none', rows.length === 0);
+    }
+
+    // ---------- Reparto entre controles ----------
+    // Disponible cuando el dinero llega a una cuenta (ingreso o transferencia) y no hay pasos encadenados
+    function splitAvailable() {
+        return mode !== 'gasto' && !!accountOf(el.to.value) && extraNodes().length === 0;
+    }
+
+    function splitParts() {
+        const parts = [];
+        el.splitRows.querySelectorAll('.sp-amount').forEach(i => {
+            const v = Math.round(parseAmt(i.value) * 100) / 100;
+            if (v > 0) parts.push({ fund: i.dataset.fund, v });
+        });
+        return parts;
+    }
+
+    function renderSplit() {
+        const acc = accountOf(el.to.value);
+        const keep = {};
+        el.splitRows.querySelectorAll('.sp-amount').forEach(i => { keep[i.dataset.fund] = i.value; });
+        const list = activeFunds(acc);
+        if (!list.length) {
+            el.splitRows.innerHTML = '<div class="small text-muted mb-2">Esta cuenta todavía no tiene controles. Crea el primero aquí abajo.</div>';
+            return;
+        }
+        el.splitRows.innerHTML = list.map(fu =>
+            '<div class="d-flex align-items-center gap-2 mb-2">' +
+                '<div class="flex-grow-1 text-truncate"><i class="fa-solid fa-folder text-warning me-1"></i>' + escHtml(fu.name) +
+                ' <span class="small text-muted">(' + money(fu.balance) + ')</span></div>' +
+                '<div class="input-group input-group-sm" style="width: 145px"><span class="input-group-text">$</span>' +
+                '<input type="text" inputmode="decimal" class="form-control sp-amount" data-fund="' + fu.id + '" placeholder="0.00"></div>' +
+            '</div>').join('');
+        // Se asigna como propiedad (no como atributo) para que form.reset() no reviva montos viejos
+        el.splitRows.querySelectorAll('.sp-amount').forEach(i => { i.value = keep[i.dataset.fund] || ''; });
+    }
+
+    function updateSplit() {
+        const rest = Math.round((parseAmt(el.amount.value) - splitParts().reduce((a, p) => a + p.v, 0)) * 100) / 100;
+        el.splitRest.textContent = money(rest);
+        el.splitRest.classList.toggle('text-danger', rest < 0);
+    }
+
+    function setSplit(on) {
+        splitOn = on;
+        if (on) renderSplit();
+        else fillFund(el.toFund, el.to.value, '');
+        refresh();
+    }
+
+    el.splitBtn.addEventListener('click', () => setSplit(true));
+    byId('bmSplitClose').addEventListener('click', () => setSplit(false));
+    el.splitRows.addEventListener('input', e => {
+        if (e.target.classList.contains('sp-amount')) cleanDecimal(e.target);
+        refresh();
+    });
+
+    // Crear un control sin salir de la hoja
+    function addFundInline() {
+        const acc = accountOf(el.to.value);
+        const name = el.splitNew.value.trim();
+        if (!acc || !name) return;
+        postForm(urls.fundSave, { bank_account_id: acc.id, name }).then(({ ok, data }) => {
+            if (ok && data.status === 'success') {
+                el.splitNew.value = '';
+                reloadEntities().then(() => { rebuildSelects(); renderSplit(); refresh(); loadSummary(); });
+            } else {
+                showError(data.message || 'No se pudo crear el control.', el.splitNew);
+            }
+        }).catch(() => showError('No se pudo comunicar con el servidor.'));
+    }
+    byId('bmSplitAdd').addEventListener('click', addFundInline);
+    el.splitNew.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addFundInline(); } });
+
+    // ---------- Refresco general del formulario ----------
+    function refresh() {
+        byId('bmFeeWrap').classList.toggle('d-none', !showFee || mode === 'ingreso');
+        byId('bmFeeBtn').classList.toggle('d-none', showFee || mode === 'ingreso');
+
+        const avail = splitAvailable();
+        if (!avail && splitOn) { splitOn = false; fillFund(el.toFund, el.to.value, ''); }
+        el.splitWrap.classList.toggle('d-none', !avail || splitOn);
+        el.split.classList.toggle('d-none', !(avail && splitOn));
+        if (splitOn) { el.toFund.closest('.bm-fundrow').classList.add('d-none'); updateSplit(); }
+
+        const steps = stepsFromForm();
+        const last = steps[steps.length - 1];
+        // "Otro paso" solo en ingreso/transferencia, sin reparto y mientras el dinero no haya salido como gasto
+        byId('bmAddStep').classList.toggle('d-none', mode === 'gasto' || splitOn || last.to === 'expense' || steps.length >= 10);
+        renderSummary();
+    }
+
+    function rebuildSelects() {
+        fillSelect(el.from, false);
+        fillSelect(el.to, false);
+        fillFund(el.fromFund, el.from.value);
+        fillFund(el.toFund, el.to.value);
+        extraNodes().forEach(n => {
+            fillSelect(n.querySelector('.ex-to'), true);
+            fillFund(n.querySelector('.ex-fund'), n.querySelector('.ex-to').value);
+        });
+        if (splitOn) renderSplit();
+        renderChips();
+        refresh();
+    }
+
+    // ---------- Eventos del formulario ----------
+    el.amount.addEventListener('input', () => { cleanDecimal(el.amount); refresh(); });
+    el.fee.addEventListener('input', () => { cleanDecimal(el.fee); refresh(); });
+    el.from.addEventListener('change', () => { fillFund(el.fromFund, el.from.value, ''); refresh(); });
+    el.to.addEventListener('change', () => { fillFund(el.toFund, el.to.value, ''); if (splitOn) renderSplit(); refresh(); });
+    el.fromFund.addEventListener('change', refresh);
+    el.toFund.addEventListener('change', refresh);
+    form.addEventListener('input', clearError);
+    form.addEventListener('change', clearError);
+
+    byId('bmTabs').addEventListener('click', e => {
+        const tab = e.target.closest('.bm-tab');
+        if (!tab || tab.dataset.mode === mode) return;
+        const switchingKind = (tab.dataset.mode === 'gasto') !== (mode === 'gasto') || tab.dataset.mode === 'ingreso' || mode === 'ingreso';
+        applyMode(tab.dataset.mode);
+        if (mode === 'gasto') splitOn = false;
+        if (switchingKind) category = '';
+        el.catOther.classList.add('d-none');
+        el.catOther.value = '';
+        if (!el.from.value) fillSelect(el.from, false, remembered('from_' + mode));
+        if (!el.to.value) fillSelect(el.to, false, remembered('to_' + mode));
+        fillFund(el.fromFund, el.from.value, '');
+        fillFund(el.toFund, el.to.value, '');
+        renderChips();
+        refresh();
+    });
+
+    byId('bmFeeBtn').addEventListener('click', () => { showFee = true; refresh(); el.fee.focus(); });
+    byId('bmAddStep').addEventListener('click', () => {
+        const steps = stepsFromForm();
+        const last = steps[steps.length - 1];
+        if (!last.to) {
+            const nodes = extraNodes();
+            return showError('Primero elige a dónde llega el dinero.', nodes.length ? nodes[nodes.length - 1].querySelector('.ex-to') : el.to);
+        }
+        addExtra(last.amount);
+    });
+
+    // ---------- Abrir / guardar ----------
     // Refresca cuentas / tarjetas / controles / categorías desde el servidor
     function reloadEntities() {
         return fetch(urls.entities, { headers: headers() }).then(r => r.json()).then(d => {
             if (d.status !== 'success') return;
             entities = d.entities;
-            document.getElementById('bmCategories').innerHTML = d.categories.map(c => '<option value="' + escHtml(c) + '">').join('');
+            serverCategories = d.categories || [];
             rebuildEntityFilter();
         }).catch(() => {});
     }
@@ -775,24 +1120,34 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     /**
-     * prefill (opcional): { date, description, step: { from, to, toFund, amount, category, concept } }
+     * prefill (opcional): { date, amount, note, category, from, to }
      */
-    function openModal(newMode, prefill = null) {
+    function openModal(newMode, prefill) {
+        prefill = prefill || {};
         form.reset();
-        document.getElementById('bmDate').value = (prefill && prefill.date) || todayStr();
-        document.getElementById('bmDescription').value = (prefill && prefill.description) || '';
-        stepsBox.innerHTML = '';
-        if (prefill && prefill.step) {
-            setMode(newMode, false);
-            addStep(prefill.step);
-        } else {
-            setMode(newMode, true);
-        }
-        modal.show();
+        el.extra.innerHTML = '';
+        showFee = false;
+        splitOn = false;
+        category = prefill.category || '';
+        el.catOther.classList.add('d-none');
+        clearError();
 
-        reloadEntities().then(() => { applyLocks(); refresh(); });
+        applyMode(MODES[newMode] ? newMode : 'gasto');
+        fillSelect(el.from, false, prefill.from || remembered('from_' + mode));
+        fillSelect(el.to, false, prefill.to || remembered('to_' + mode));
+        fillFund(el.fromFund, el.from.value, '');
+        fillFund(el.toFund, el.to.value, '');
+        el.amount.value = prefill.amount || '';
+        el.note.value = prefill.note || '';
+        setDate(prefill.date || todayStr());
+        renderChips();
+        refresh();
+
+        modal.show();
+        reloadEntities().then(rebuildSelects);
     }
 
+    modalEl.addEventListener('shown.bs.modal', () => { el.amount.focus(); });
     document.querySelectorAll('.bm-open').forEach(btn => btn.addEventListener('click', () => openModal(btn.dataset.mode)));
 
     // Registrar la capitalización de interés del mes anterior (precargada; el usuario confirma)
@@ -801,52 +1156,68 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!btn) return;
         openModal('ingreso', {
             date: btn.dataset.date,
-            description: 'Interés capitalizado de ' + btn.dataset.month,
-            step: { from: 'external', to: btn.dataset.account, amount: btn.dataset.amount, category: 'Intereses', concept: 'Capitalización de ' + btn.dataset.month },
+            to: btn.dataset.account,
+            amount: btn.dataset.amount,
+            category: 'Intereses',
+            note: 'Interés capitalizado de ' + btn.dataset.month,
         });
     });
 
-    form.addEventListener('submit', function (e) {
-        e.preventDefault();
-        const data = collect();
-        for (let i = 0; i < data.length; i++) {
-            const s = data[i], n = data.length > 1 ? 'Paso ' + (i + 1) + ': ' : '';
-            if (!s.from || !s.to) {
-                return Swal.fire({ icon: 'warning', title: 'Falta información', text: n + 'elige de dónde sale y a dónde llega el dinero.' });
-            }
-            if (!(parseFloat(s.amount) > 0)) {
-                return Swal.fire({ icon: 'warning', title: 'Monto inválido', text: n + 'el monto debe ser mayor a cero.' });
-            }
-            if (s.from !== 'external' && fundKey(s.from, s.from_fund) === fundKey(s.to, s.to_fund)) {
-                return Swal.fire({ icon: 'warning', title: 'Origen y destino iguales', text: n + 'el origen y el destino son la misma cuenta y el mismo control.' });
-            }
-        }
+    function submit(again) {
+        if (saving) return;
+        clearError();
+        const steps = stepsFromForm();
+        const err = validate(steps);
+        if (err) return showError(err[0], err[1]);
 
-        const btn = form.querySelector('button[type="submit"]');
-        btn.disabled = true;
+        saving = true;
+        el.save.disabled = true;
+        el.again.disabled = true;
         fetch(urls.create, {
             method: 'POST',
             headers: headers({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({
-                operation_date: document.getElementById('bmDate').value,
-                description: document.getElementById('bmDescription').value.trim(),
-                steps: data,
+                operation_date: el.date.value || todayStr(),
+                description: el.note.value.trim(),
+                steps,
             })
         })
         .then(async r => ({ ok: r.ok, data: await r.json() }))
         .then(({ ok, data }) => {
-            if (ok && data.status === 'success') {
-                modal.hide();
-                Swal.fire({ icon: 'success', title: 'Guardado', text: data.message, timer: 1800, showConfirmButton: false });
-                reloadAll(1);
-                reloadEntities();
+            if (!(ok && data.status === 'success')) {
+                showError(data.message || 'No se pudo guardar. Revisa los datos.');
+                return;
+            }
+            if (mode !== 'ingreso') remember('from_' + mode, el.from.value);
+            if (mode !== 'gasto') remember('to_' + mode, el.to.value);
+            Swal.fire({ toast: true, position: 'top', icon: 'success', title: 'Guardado', timer: 1400, showConfirmButton: false });
+            revealDate(el.date.value || todayStr());
+            reloadAll(1);
+            if (again) {
+                // Se conserva tipo, cuenta y fecha: solo se limpia lo que cambia entre registros
+                el.amount.value = '';
+                el.note.value = '';
+                el.fee.value = '';
+                el.extra.innerHTML = '';
+                showFee = false;
+                el.splitRows.querySelectorAll('.sp-amount').forEach(i => { i.value = ''; });
+                category = '';
+                el.catOther.classList.add('d-none');
+                el.catOther.value = '';
+                renderChips();
+                reloadEntities().then(rebuildSelects);
+                el.amount.focus();
             } else {
-                Swal.fire({ icon: 'error', title: 'No se guardó', text: data.message || 'Revisa los datos.' });
+                modal.hide();
+                reloadEntities();
             }
         })
-        .catch(() => Swal.fire({ icon: 'error', title: 'Error', text: 'No se pudo comunicar con el servidor.' }))
-        .finally(() => { btn.disabled = false; });
-    });
+        .catch(() => showError('No se pudo comunicar con el servidor.'))
+        .finally(() => { saving = false; el.save.disabled = false; el.again.disabled = false; });
+    }
+
+    form.addEventListener('submit', e => { e.preventDefault(); submit(false); });
+    el.again.addEventListener('click', () => submit(true));
 
     function postForm(url, params) {
         return fetch(url, {
@@ -963,10 +1334,10 @@ document.addEventListener('DOMContentLoaded', function () {
         rpRows.innerHTML = targets.map(t =>
             '<tr data-fund="' + t.id + '">' +
                 '<td>' + (t.id ? '<i class="fa-solid fa-folder text-warning me-1"></i>' : '<i class="fa-regular fa-folder me-1"></i>') + escHtml(t.name) + '</td>' +
-                '<td class="text-end">' + money(t.balance) + '</td>' +
+                '<td class="text-end d-none d-sm-table-cell">' + money(t.balance) + '</td>' +
                 '<td><div class="input-group input-group-sm"><span class="input-group-text">$</span>' +
                     '<input type="number" class="form-control rp-amount" min="0" step="0.01" placeholder="0.00"></div></td>' +
-                '<td class="text-end rp-after" data-base="' + t.balance + '">' + money(t.balance) + '</td>' +
+                '<td class="text-end rp-after d-none d-sm-table-cell" data-base="' + t.balance + '">' + money(t.balance) + '</td>' +
             '</tr>').join('');
         updateRepartoTotals();
     }
@@ -992,6 +1363,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function openReparto(accountId) {
         const withFunds = entities.accounts.filter(a => activeFunds(a).length);
+        if (!withFunds.length) {
+            Swal.fire({ toast: true, position: 'top', icon: 'info', title: 'Primero crea tus controles', timer: 2200, showConfirmButton: false });
+            openFunds(accountId);
+            return;
+        }
         document.getElementById('repartoForm').reset();
         document.getElementById('rpDate').value = todayStr();
         rpSource.value = '';
@@ -1036,6 +1412,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (ok && data.status === 'success') {
                 repartoModal.hide();
                 Swal.fire({ icon: 'success', title: 'Reparto guardado', timer: 1500, showConfirmButton: false });
+                revealDate(document.getElementById('rpDate').value);
                 reloadAll(1);
                 reloadEntities();
             } else {
@@ -1052,6 +1429,161 @@ document.addEventListener('DOMContentLoaded', function () {
         } else {
             go();
         }
+    });
+
+
+    // ---------- Navegación por períodos (historial) ----------
+    const pLabel = byId('pLabel');
+    const pad2 = n => String(n).padStart(2, '0');
+    const ymd = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+    const MONTHS = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+    function setRange(from, to) {
+        f.from.value = from; f.to.value = to;
+        updatePeriodLabel();
+        reloadAll(1);
+    }
+    function monthRange(base, delta) {
+        const d = new Date(base.getFullYear(), base.getMonth() + delta, 1);
+        return [ymd(d), ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0))];
+    }
+    function updatePeriodLabel() {
+        const a = f.from.value, b = f.to.value;
+        let t = 'Personalizado';
+        if (!a && !b) t = 'Todo el historial';
+        else if (a && b && a.slice(0, 8) === '' + b.slice(0, 8) && a.endsWith('-01') && b === ymd(new Date(+b.slice(0, 4), +b.slice(5, 7), 0))) {
+            t = MONTHS[+a.slice(5, 7) - 1] + ' ' + a.slice(0, 4);
+            t = t.charAt(0).toUpperCase() + t.slice(1);
+        }
+        pLabel.textContent = t;
+    }
+    function shiftMonth(delta) {
+        const base = f.from.value ? new Date(f.from.value + 'T00:00:00') : (f.to.value ? new Date(f.to.value + 'T00:00:00') : new Date());
+        const [a, b] = monthRange(base, delta);
+        setRange(a, b);
+    }
+    byId('pPrev').addEventListener('click', () => shiftMonth(-1));
+    byId('pNext').addEventListener('click', () => shiftMonth(1));
+    pLabel.addEventListener('click', () => { const [a, b] = monthRange(new Date(), 0); setRange(a, b); });
+    document.querySelectorAll('[data-period]').forEach(btn => btn.addEventListener('click', () => {
+        const now = new Date();
+        if (btn.dataset.period === 'all') setRange('', '');
+        else if (btn.dataset.period === 'year') setRange(now.getFullYear() + '-01-01', now.getFullYear() + '-12-31');
+        else setRange(monthRange(now, -2)[0], monthRange(now, 0)[1]);
+    }));
+    [f.from, f.to].forEach(x => x.addEventListener('change', updatePeriodLabel));
+    document.getElementById('fClear').addEventListener('click', updatePeriodLabel);
+    updatePeriodLabel();
+
+    // ---------- Modificar un movimiento existente ----------
+    const editEl    = byId('editModal');
+    const editModal = new bootstrap.Modal(editEl);
+    const editSteps = byId('editSteps');
+    let editingId = null;
+
+    function editShowError(msg) {
+        const e = byId('editError');
+        e.textContent = msg || '';
+        e.classList.toggle('d-none', !msg);
+    }
+    function renumberSteps() {
+        const cards = editSteps.querySelectorAll('.edit-step');
+        cards.forEach((c, i) => {
+            c.querySelector('.edit-step-n').textContent = 'Paso ' + (i + 1);
+            c.querySelector('.edit-del').classList.toggle('d-none', cards.length < 2);
+        });
+    }
+    function addEditStep(s) {
+        s = s || {};
+        const fromHtml = optionsHtml(false).replace('<option value="">Seleccionar…</option>', '<option value="">Seleccionar…</option><option value="external">⬇ Ingreso externo</option>');
+        const div = document.createElement('div');
+        div.className = 'edit-step border rounded p-2 p-md-3 mb-3 bg-light';
+        div.innerHTML =
+            '<div class="d-flex align-items-center gap-2 mb-2"><strong class="edit-step-n"></strong>' +
+            '<button type="button" class="btn btn-sm btn-outline-danger edit-del"><i class="fa-solid fa-xmark"></i> Quitar</button></div>' +
+            '<div class="row g-2">' +
+              '<div class="col-12 col-md-6"><label class="form-label small mb-1">Sale de</label><select class="form-select e-from"></select>' +
+                '<div class="bm-fundrow d-none mt-2"><select class="form-select e-from-fund"></select></div></div>' +
+              '<div class="col-12 col-md-6"><label class="form-label small mb-1">Llega a</label><select class="form-select e-to"></select>' +
+                '<div class="bm-fundrow d-none mt-2"><select class="form-select e-to-fund"></select></div></div>' +
+              '<div class="col-6 col-md-3"><label class="form-label small mb-1">Monto</label><input type="text" inputmode="decimal" class="form-control e-amount"></div>' +
+              '<div class="col-6 col-md-3"><label class="form-label small mb-1">Comisión</label><input type="text" inputmode="decimal" class="form-control e-fee" placeholder="0.00"></div>' +
+              '<div class="col-12 col-md-6"><label class="form-label small mb-1">Categoría</label><input type="text" class="form-control e-cat" list="editCats" maxlength="80"></div>' +
+              '<div class="col-12"><label class="form-label small mb-1">Concepto / nota</label><input type="text" class="form-control e-concept" maxlength="255"></div>' +
+            '</div>';
+        editSteps.appendChild(div);
+
+        const q = c => div.querySelector(c);
+        q('.e-from').innerHTML = fromHtml;
+        q('.e-to').innerHTML = optionsHtml(true);
+        const setSel = (sel, v) => {
+            if (v && !Array.from(sel.options).some(o => o.value === v)) sel.insertAdjacentHTML('beforeend', '<option value="' + escHtml(v) + '">' + escHtml(v) + '</option>');
+            sel.value = v || '';
+        };
+        setSel(q('.e-from'), s.from);
+        setSel(q('.e-to'), s.to);
+        fillFund(q('.e-from-fund'), q('.e-from').value, s.from_fund || '');
+        fillFund(q('.e-to-fund'), q('.e-to').value, s.to_fund || '');
+        q('.e-from').addEventListener('change', () => fillFund(q('.e-from-fund'), q('.e-from').value, ''));
+        q('.e-to').addEventListener('change', () => fillFund(q('.e-to-fund'), q('.e-to').value, ''));
+        q('.e-amount').value = s.amount ? String(s.amount) : '';
+        q('.e-fee').value = s.fee ? String(s.fee) : '';
+        q('.e-cat').value = s.category || '';
+        q('.e-concept').value = s.concept || '';
+        q('.edit-del').addEventListener('click', () => { div.remove(); renumberSteps(); });
+        renumberSteps();
+    }
+    byId('editAddStep').addEventListener('click', () => addEditStep({}));
+
+    function openEdit(id) {
+        fetch(urls.show + '/' + id, { headers: headers() })
+            .then(r => r.json())
+            .then(d => {
+                if (d.status !== 'success') { Swal.fire({ icon: 'error', title: 'No se pudo abrir', text: d.message || '' }); return; }
+                editingId = d.operation.id;
+                byId('editId').textContent = '#' + editingId;
+                byId('editDate').value = d.operation.operation_date;
+                byId('editDesc').value = d.operation.description || '';
+                byId('editCats').innerHTML = serverCategories.map(c => '<option value="' + escHtml(c) + '">').join('');
+                editSteps.innerHTML = '';
+                d.steps.forEach(addEditStep);
+                if (!d.steps.length) addEditStep({});
+                editShowError('');
+                editModal.show();
+            })
+            .catch(() => Swal.fire({ icon: 'error', title: 'Error de conexión' }));
+    }
+
+    byId('editSave').addEventListener('click', () => {
+        const steps = Array.from(editSteps.querySelectorAll('.edit-step')).map(c => {
+            const q = x => c.querySelector(x);
+            const vis = x => (q(x).closest('.bm-fundrow')?.classList.contains('d-none') ? '' : q(x).value);
+            return {
+                from: q('.e-from').value, from_fund: vis('.e-from-fund'),
+                to: q('.e-to').value, to_fund: vis('.e-to-fund'),
+                amount: q('.e-amount').value.trim(), fee: q('.e-fee').value.trim(),
+                category: q('.e-cat').value.trim(), concept: q('.e-concept').value.trim(),
+            };
+        });
+        if (!steps.length) { editShowError('Agrega al menos un paso.'); return; }
+        const btn = byId('editSave');
+        btn.disabled = true;
+        fetch(urls.update, {
+            method: 'POST',
+            headers: headers({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ id: editingId, operation_date: byId('editDate').value, description: byId('editDesc').value.trim(), steps })
+        })
+        .then(async r => ({ ok: r.ok, data: await r.json() }))
+        .then(({ ok, data }) => {
+            if (!(ok && data.status === 'success')) { editShowError(data.message || 'No se pudo guardar.'); return; }
+            editModal.hide();
+            Swal.fire({ toast: true, position: 'top', icon: 'success', title: 'Movimiento modificado', timer: 1500, showConfirmButton: false });
+            revealDate(byId('editDate').value);
+            updatePeriodLabel();
+            reloadAll(currentPage);
+            reloadEntities();
+        })
+        .catch(() => editShowError('Error de conexión.'))
+        .finally(() => { btn.disabled = false; });
     });
 
     // Botones del panel de saldos y del encabezado
