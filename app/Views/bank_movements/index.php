@@ -150,7 +150,7 @@
                         </div>
                         <div class="d-flex align-items-center gap-1">
                             <label class="small text-muted mb-0" for="fBalance">Saldo de</label>
-                            <select id="fBalance" class="form-select form-select-sm" style="width:auto;max-width:230px" title="Muestra en la columna Saldo el saldo de esta cuenta o control, sin cambiar los movimientos listados">
+                            <select id="fBalance" class="form-select form-select-sm" style="width:auto;max-width:230px" title="Muestra solo los movimientos que afectan a esta cuenta o control, con su saldo">
                                 <option value="">Igual al filtro / todas las cuentas</option>
                                 <?php foreach (['accounts' => 'Cuentas', 'credit' => 'Tarjetas de crédito'] as $g => $gLabel): ?>
                                     <?php if (!empty($entities[$g])): ?>

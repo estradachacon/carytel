@@ -629,6 +629,14 @@ class BankMovementController extends BaseController
             $sub  = "SELECT operation_id FROM bank_movements WHERE from_{$cols} = {$id} OR to_{$cols} = {$id}";
             $builder->where("bank_operations.id IN ({$sub})", null, false);
         }
+        // "Saldo de": solo las operaciones que afectan a esa cuenta, tarjeta o control
+        if ($f['balance'] !== '') {
+            [$type, $id] = explode(':', $f['balance']);
+            $id   = (int) $id;
+            $cols = ['account' => 'account_id', 'card' => 'card_id', 'fund' => 'fund_id'][$type];
+            $sub  = "SELECT operation_id FROM bank_movements WHERE from_{$cols} = {$id} OR to_{$cols} = {$id}";
+            $builder->where("bank_operations.id IN ({$sub})", null, false);
+        }
         if ($f['q'] !== '') {
             $sub = $db->table('bank_movements')->select('operation_id')
                 ->groupStart()->like('category', $f['q'])->orLike('concept', $f['q'])->groupEnd()
