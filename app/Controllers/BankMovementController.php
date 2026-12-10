@@ -601,6 +601,7 @@ class BankMovementController extends BaseController
             'date_from' => $isDate($from) ? $from : '',
             'date_to'   => $isDate($to) ? $to : '',
             'entity'    => preg_match('/^(account|card|fund):\d+$/', $get('entity')) ? $get('entity') : '',
+            'balance'   => preg_match('/^(account|card|fund):\d+$/', $get('balance')) ? $get('balance') : '',
             'kind'      => in_array($get('kind'), self::KINDS, true) ? $get('kind') : '',
             'perPage'   => $this->request->getGet('perPage') === 'all' ? 100000 : max(1, min(500, (int) ($this->request->getGet('perPage') ?? 50))),
         ];
@@ -677,8 +678,9 @@ class BankMovementController extends BaseController
     /** Expresión SQL del efecto de un tramo sobre lo filtrado (cuenta/tarjeta/control o todas las cuentas). */
     private function effectSql(array $f): string
     {
-        if ($f['entity'] !== '') {
-            [$type, $id] = explode(':', $f['entity']);
+        $target = $f['balance'] !== '' ? $f['balance'] : $f['entity'];
+        if ($target !== '') {
+            [$type, $id] = explode(':', $target);
             $col = ['account' => 'account_id', 'card' => 'card_id', 'fund' => 'fund_id'][$type];
             $id  = (int) $id;
             return "(CASE WHEN m.to_{$col} = {$id} THEN m.amount ELSE 0 END - CASE WHEN m.from_{$col} = {$id} THEN m.amount ELSE 0 END)";

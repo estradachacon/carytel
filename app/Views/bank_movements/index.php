@@ -148,6 +148,24 @@
                                 <?php endforeach; ?>
                             </select>
                         </div>
+                        <div class="d-flex align-items-center gap-1">
+                            <label class="small text-muted mb-0" for="fBalance">Saldo de</label>
+                            <select id="fBalance" class="form-select form-select-sm" style="width:auto;max-width:230px" title="Muestra en la columna Saldo el saldo de esta cuenta o control, sin cambiar los movimientos listados">
+                                <option value="">Igual al filtro / todas las cuentas</option>
+                                <?php foreach (['accounts' => 'Cuentas', 'credit' => 'Tarjetas de crédito'] as $g => $gLabel): ?>
+                                    <?php if (!empty($entities[$g])): ?>
+                                        <optgroup label="<?= $gLabel ?>">
+                                            <?php foreach ($entities[$g] as $o): ?>
+                                                <option value="<?= esc($o['value']) ?>" <?= $filters['balance'] === $o['value'] ? 'selected' : '' ?>><?= esc($o['label']) ?></option>
+                                                <?php foreach ($o['funds'] ?? [] as $fu): ?>
+                                                    <option value="fund:<?= (int) $fu['id'] ?>" <?= $filters['balance'] === 'fund:' . $fu['id'] ? 'selected' : '' ?>>&nbsp;&nbsp;↳ <?= esc($fu['name']) ?></option>
+                                                <?php endforeach; ?>
+                                            <?php endforeach; ?>
+                                        </optgroup>
+                                    <?php endif; ?>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
                         <a href="#" id="fExport" class="btn btn-sm btn-success"><i class="fa-solid fa-file-excel"></i> Exportar Excel</a>
                         <div class="btn-group btn-group-sm" role="group" aria-label="Mes">
                             <button type="button" class="btn btn-outline-secondary" id="pPrev" title="Mes anterior"><i class="fa-solid fa-chevron-left"></i></button>
@@ -439,6 +457,7 @@ document.addEventListener('DOMContentLoaded', function () {
         entity: document.getElementById('fEntity'),
         kind: document.getElementById('fKind'),
         perPage: document.getElementById('perPageSelect'),
+        balance: document.getElementById('fBalance'),
     };
     const tableContainer   = document.getElementById('table-container');
     const summaryContainer = document.getElementById('summary-container');
@@ -460,6 +479,7 @@ document.addEventListener('DOMContentLoaded', function () {
             date_to: f.to.value,
             entity: f.entity.value,
             kind: f.kind.value,
+            balance: f.balance.value,
             perPage: f.perPage.value,
             page: page || 1,
         });
@@ -555,10 +575,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     let searchTimer;
     f.q.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => loadResults(1), 300); });
-    [f.entity, f.kind, f.perPage].forEach(el => el.addEventListener('change', () => { markActiveEntity(); loadResults(1); }));
+    [f.entity, f.kind, f.perPage, f.balance].forEach(el => el.addEventListener('change', () => { markActiveEntity(); loadResults(1); }));
     [f.from, f.to].forEach(el => el.addEventListener('change', () => reloadAll(1)));
     document.getElementById('fClear').addEventListener('click', () => {
-        f.q.value = ''; f.entity.value = ''; f.kind.value = '';
+        f.q.value = ''; f.entity.value = ''; f.kind.value = ''; f.balance.value = '';
         f.from.value = defaultFrom; f.to.value = defaultTo;
         reloadAll(1);
     });
