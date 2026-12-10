@@ -78,11 +78,12 @@ class BankMovementController extends BaseController
         $f          = $this->readFilters();
         $operations = $this->applyFilters($f)->findAll();
         $this->hydrate($operations);
+        $this->attachBalances($operations, $f);
 
         $sheet = ($ss = new \PhpOffice\PhpSpreadsheet\Spreadsheet())->getActiveSheet();
         $sheet->setTitle('Movimientos');
 
-        $headers = ['#', 'Fecha', 'Tipo', 'Origen', 'Destino', 'Categoría', 'Descripción', 'Pasos', 'Ingreso', 'Gasto', 'Transferido', 'Comisión'];
+        $headers = ['#', 'Fecha', 'Tipo', 'Origen', 'Destino', 'Categoría', 'Descripción', 'Pasos', 'Ingreso', 'Gasto', 'Transferido', 'Comisión', 'Saldo'];
         $sheet->fromArray($headers, null, 'A1');
 
         $r = 2;
@@ -108,6 +109,7 @@ class BankMovementController extends BaseController
                 $op->steps,
                 $in, $out, $tr,
                 $op->fees > 0 ? (float) $op->fees : null,
+                $op->balance,
             ], null, 'A' . $r);
             $r++;
         }
@@ -119,17 +121,17 @@ class BankMovementController extends BaseController
         }
 
         $sheet->getStyle('B2:B' . $last)->getNumberFormat()->setFormatCode('dd/mm/yyyy');
-        $sheet->getStyle('I2:L' . $r)->getNumberFormat()->setFormatCode('#,##0.00');
-        $sheet->getStyle('A1:L1')->applyFromArray([
+        $sheet->getStyle('I2:M' . $r)->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle('A1:M1')->applyFromArray([
             'font'      => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
             'fill'      => ['fillType' => 'solid', 'startColor' => ['rgb' => '1F4E78']],
             'alignment' => ['horizontal' => 'center'],
         ]);
-        $sheet->getStyle('A' . $r . ':L' . $r)->getFont()->setBold(true);
-        $sheet->getStyle('A1:L' . $r)->getBorders()->getAllBorders()->setBorderStyle('thin');
-        $sheet->setAutoFilter('A1:L' . max($last, 1));
+        $sheet->getStyle('A' . $r . ':M' . $r)->getFont()->setBold(true);
+        $sheet->getStyle('A1:M' . $r)->getBorders()->getAllBorders()->setBorderStyle('thin');
+        $sheet->setAutoFilter('A1:M' . max($last, 1));
         $sheet->freezePane('A2');
-        foreach (range('A', 'L') as $col) {
+        foreach (range('A', 'M') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
@@ -672,12 +674,66 @@ class BankMovementController extends BaseController
         }
     }
 
+    /** Expresión SQL del efecto de un tramo sobre lo filtrado (cuenta/tarjeta/control o todas las cuentas). */
+    private function effectSql(array $f): string
+    {
+        if ($f['entity'] !== '') {
+            [$type, $id] = explode(':', $f['entity']);
+            $col = ['account' => 'account_id', 'card' => 'card_id', 'fund' => 'fund_id'][$type];
+            $id  = (int) $id;
+            return "(CASE WHEN m.to_{$col} = {$id} THEN m.amount ELSE 0 END - CASE WHEN m.from_{$col} = {$id} THEN m.amount ELSE 0 END)";
+        }
+        return '(CASE WHEN m.to_account_id IS NOT NULL THEN m.amount ELSE 0 END - CASE WHEN m.from_account_id IS NOT NULL THEN m.amount ELSE 0 END)';
+    }
+
+    /**
+     * Saldo acumulado después de cada operación (orden fecha, id), sin importar búsqueda/tipo/fechas:
+     * saldo real de las cuentas, o de la cuenta/tarjeta/control filtrado.
+     */
+    private function attachBalances(array $operations, array $f): void
+    {
+        if (empty($operations)) {
+            return;
+        }
+        $db    = \Config\Database::connect();
+        $expr  = $this->effectSql($f);
+        $first = reset($operations);
+        $last  = end($operations);
+
+        $opening = (float) ($db->query(
+            "SELECT COALESCE(SUM({$expr}), 0) AS s FROM bank_movements m
+             JOIN bank_operations o ON o.id = m.operation_id
+             WHERE o.operation_date < ? OR (o.operation_date = ? AND o.id < ?)",
+            [$first->operation_date, $first->operation_date, $first->id]
+        )->getRow()->s ?? 0);
+
+        $rows = $db->query(
+            "SELECT o.id, SUM({$expr}) AS net FROM bank_movements m
+             JOIN bank_operations o ON o.id = m.operation_id
+             WHERE (o.operation_date > ? OR (o.operation_date = ? AND o.id >= ?))
+               AND (o.operation_date < ? OR (o.operation_date = ? AND o.id <= ?))
+             GROUP BY o.id, o.operation_date ORDER BY o.operation_date, o.id",
+            [$first->operation_date, $first->operation_date, $first->id, $last->operation_date, $last->operation_date, $last->id]
+        )->getResult();
+
+        $running = $opening;
+        $after   = [];
+        foreach ($rows as $r) {
+            $running        += (float) $r->net;
+            $after[$r->id]   = round($running, 2);
+        }
+        foreach ($operations as $op) {
+            $op->balance = $after[$op->id] ?? null;
+        }
+    }
+
     private function resultsData(array $f): array
     {
         $builder    = $this->applyFilters($f);
         $operations = $builder->paginate($f['perPage'], 'default', max(1, (int) $this->request->getGet('page')));
         $pager      = $builder->pager;
         $this->hydrate($operations);
+        $this->attachBalances($operations, $f);
 
         return [
             'operations' => $operations,

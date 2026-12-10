@@ -91,7 +91,10 @@ $legsTable = function ($op) use ($money) {
     .bm-grid tbody tr.bm-row:nth-child(4n+1) td { background: #f7f9fb; }
     .bm-grid tbody tr.bm-row:hover td { background: #e8f1fb; }
     .bm-grid .num { text-align: right; font-family: Consolas, 'Courier New', monospace; }
-    .bm-grid td.t { max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
+    .bm-grid td.t { max-width: 150px; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+    .bm-grid td.t.cat { max-width: 90px; }
+    .bm-grid td.t.open { white-space: normal; max-width: 380px; min-width: 200px; overflow: visible; word-break: break-word; background: #fffbe6 !important; }
+    .bm-grid td.bal { font-weight: 600; background: #f3f6f9; }
     .bm-grid .c-id { width: 48px; text-align: right; }
     .bm-grid .c-date { width: 86px; }
     .bm-grid .c-act { width: 86px; text-align: center; padding: .1rem .25rem; }
@@ -129,12 +132,13 @@ $legsTable = function ($op) use ($money) {
                 <th class="num">Gasto</th>
                 <th class="num">Transferido</th>
                 <th class="num">Comisión</th>
+                <th class="num">Saldo</th>
                 <th class="c-act"></th>
             </tr>
         </thead>
         <tbody>
             <?php if (empty($operations)): ?>
-                <tr><td colspan="12" class="text-center text-muted py-5">No hay movimientos para los filtros seleccionados.</td></tr>
+                <tr><td colspan="13" class="text-center text-muted py-5">No hay movimientos para los filtros seleccionados.</td></tr>
             <?php endif; ?>
             <?php foreach ($operations as $op):
                 $amt = (float) $op->total_amount;
@@ -144,14 +148,15 @@ $legsTable = function ($op) use ($money) {
                     <td class="c-id text-muted"><?= (int) $op->id ?></td>
                     <td class="c-date"><?= date('d/m/Y', strtotime($op->operation_date)) ?></td>
                     <td class="c-kind"><span class="bm-kind bm-k-<?= esc($op->kind) ?>"><?= esc(ucfirst($op->kind)) ?></span><?php if ($op->steps > 1): ?> <span class="text-muted small">·<?= (int) $op->steps ?></span><?php endif; ?></td>
-                    <td class="t" title="<?= esc($op->origin) ?>"><?= esc($op->origin) ?></td>
-                    <td class="t" title="<?= esc($op->dest) ?>"><?= esc($op->dest) ?></td>
-                    <td class="t" title="<?= esc(implode(', ', $op->cats)) ?>"><?= esc(implode(', ', $op->cats)) ?></td>
+                    <td class="t" title="Clic para expandir"><?= esc($op->origin) ?></td>
+                    <td class="t" title="Clic para expandir"><?= esc($op->dest) ?></td>
+                    <td class="t cat" title="Clic para expandir"><?= esc(implode(", ", $op->cats)) ?></td>
                     <td class="t" title="<?= esc($op->description ?? '') ?>"><?= esc($op->description ?? '') ?></td>
                     <td class="num text-success"><?= $isIn ? number_format($amt, 2) : '' ?></td>
                     <td class="num text-danger"><?= $isOut ? number_format($amt, 2) : '' ?></td>
                     <td class="num"><?= (!$isIn && !$isOut) ? number_format($amt, 2) : '' ?></td>
                     <td class="num text-danger"><?= $op->fees > 0 ? number_format($op->fees, 2) : '' ?></td>
+                    <td class="num bal <?= ($op->balance ?? 0) < 0 ? 'text-danger' : '' ?>"><?= $op->balance !== null ? number_format($op->balance, 2) : '' ?></td>
                     <td class="c-act text-nowrap">
                         <button class="bm-ic toggle-legs" data-target="#legs-<?= (int) $op->id ?>" title="Ver recorrido y pasos"><i class="fa-solid fa-list"></i></button>
                         <?php if ($canEdit): ?><button class="bm-ic edit-op" data-id="<?= (int) $op->id ?>" title="Modificar"><i class="fa-solid fa-pen"></i></button><?php endif; ?>
@@ -159,7 +164,7 @@ $legsTable = function ($op) use ($money) {
                     </td>
                 </tr>
                 <tr id="legs-<?= (int) $op->id ?>" class="d-none bm-detail">
-                    <td colspan="12">
+                    <td colspan="13">
                         <div class="mb-2 small"><strong>Recorrido:</strong> <?= $route($op) ?></div>
                         <?= $legsTable($op) ?>
                     </td>
@@ -174,6 +179,7 @@ $legsTable = function ($op) use ($money) {
                 <td class="num text-danger"><?= number_format($sumOutOnly, 2) ?></td>
                 <td class="num"><?= number_format($sumMoved, 2) ?></td>
                 <td class="num text-danger"><?= number_format($sumFees, 2) ?></td>
+                <td class="num"><?= number_format((float) (end($operations)->balance ?? 0), 2) ?></td>
                 <td></td>
             </tr>
         </tfoot>

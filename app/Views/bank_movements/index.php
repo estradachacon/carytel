@@ -498,6 +498,7 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         });
         const wrap = tableContainer.querySelector('.bm-sheet-wrap'); if (wrap) wrap.scrollTop = wrap.scrollHeight;
+        tableContainer.querySelectorAll('td.t').forEach(td => { td.onclick = () => td.classList.toggle('open'); });
         tableContainer.querySelectorAll('.toggle-legs').forEach(btn => {
             btn.onclick = () => document.querySelector(btn.dataset.target)?.classList.toggle('d-none');
         });
