@@ -303,8 +303,11 @@ class BankMovementController extends BaseController
         $mainLegs = array_values(array_filter($legs, fn ($l) => !$l['is_fee']));
         $kinds    = array_values(array_unique(array_map(fn ($l) => $this->legKind($l), $mainLegs)));
         // Varios pasos que salen del mismo origen son un reparto de un solo movimiento (no un recorrido)
+        // Un gasto repartido entre controles de una misma cuenta sigue siendo un solo gasto:
+        // para ellos se ignora el control de origen al comparar.
+        $onlyExpenses = $kinds === ['gasto'];
         $sameFrom = count($mainLegs) > 1 && count(array_unique(array_map(
-            fn ($l) => ($l['from_account_id'] ?? 0) . '|' . ($l['from_card_id'] ?? 0) . '|' . ($l['from_fund_id'] ?? 0),
+            fn ($l) => ($l['from_account_id'] ?? 0) . '|' . ($l['from_card_id'] ?? 0) . ($onlyExpenses ? '' : '|' . ($l['from_fund_id'] ?? 0)),
             $mainLegs
         ))) === 1;
 
@@ -841,6 +844,15 @@ class BankMovementController extends BaseController
     /** Recorrido legible: [origen, intermedio..., destino]; "|" marca un salto. */
     private function routeLabels(array $legs): array
     {
+        // Gasto repartido: varios controles de origen que terminan en gasto -> "origen 1 + origen 2 → Gasto"
+        if (count($legs) > 1) {
+            $tos = array_unique(array_map(fn ($l) => $this->sideLabel($l, 'to'), $legs));
+            if (count($tos) === 1 && reset($tos) === 'Gasto') {
+                $froms = array_unique(array_map(fn ($l) => $this->sideLabel($l, 'from'), $legs));
+                return [implode(' + ', $froms), 'Gasto'];
+            }
+        }
+
         // Reparto: mismo origen y varios destinos -> "origen → destino 1 + destino 2"
         if (count($legs) > 1) {
             $froms = array_unique(array_map(fn ($l) => $this->sideLabel($l, 'from'), $legs));

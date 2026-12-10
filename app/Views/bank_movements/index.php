@@ -220,13 +220,16 @@
                         <select id="bmToFund" class="form-select"></select>
                     </div>
 
-                    <!-- Repartir lo que llega entre los controles de la cuenta -->
+                </div>
+
+                <!-- Repartir entre los controles de la cuenta (gasto: de dónde sale; ingreso/transferencia: a dónde llega) -->
+                <div id="bmSplitArea" class="mb-3 d-none">
                     <div class="mt-2 d-none" id="bmSplitToggleWrap">
-                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" id="bmSplitBtn"><i class="fa-solid fa-shuffle"></i> Repartir entre controles</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" id="bmSplitBtn"><i class="fa-solid fa-shuffle"></i> <span id="bmSplitBtnText">Repartir entre controles</span></button>
                     </div>
                     <div class="bm-split d-none mt-2" id="bmSplit">
                         <div class="d-flex align-items-center mb-2">
-                            <span class="small fw-semibold me-auto"><i class="fa-solid fa-shuffle me-1"></i>Repartir entre controles</span>
+                            <span class="small fw-semibold me-auto"><i class="fa-solid fa-shuffle me-1"></i><span id="bmSplitTitle">Repartir entre controles</span></span>
                             <button type="button" class="btn btn-sm btn-link text-decoration-none p-0" id="bmSplitClose">Quitar reparto</button>
                         </div>
                         <div id="bmSplitRows"></div>
@@ -597,7 +600,7 @@ document.addEventListener('DOMContentLoaded', function () {
         date: byId('bmDate'), catOther: byId('bmCatOther'), chips: byId('bmChips'),
         extra: byId('bmExtra'), summary: byId('bmSummary'), error: byId('bmError'),
         save: byId('bmSave'), again: byId('bmSaveAgain'),
-        splitBtn: byId('bmSplitBtn'), splitWrap: byId('bmSplitToggleWrap'), split: byId('bmSplit'),
+        splitBtn: byId('bmSplitBtn'), splitArea: byId('bmSplitArea'), splitWrap: byId('bmSplitToggleWrap'), split: byId('bmSplit'),
         splitRows: byId('bmSplitRows'), splitRest: byId('bmSplitRest'), splitNew: byId('bmSplitNew'),
     };
 
@@ -671,7 +674,9 @@ document.addEventListener('DOMContentLoaded', function () {
         return acc.value + '#' + (fund || '0');
     }
 
-    function optionsHtml(withExpense) {
+    // Los selectores de registro solo ofrecen cuentas (las tarjetas se controlan aparte).
+    // includeCards = true solo en la edición, para no perder datos de operaciones antiguas con tarjetas.
+    function optionsHtml(withExpense, includeCards) {
         const parts = ['<option value="">Seleccionar…</option>'];
         const group = (label, list) => {
             if (!list || !list.length) return;
@@ -683,8 +688,10 @@ document.addEventListener('DOMContentLoaded', function () {
             parts.push('</optgroup>');
         };
         group('Cuentas bancarias', entities.accounts);
-        group('Tarjetas de crédito', entities.credit);
-        group('Tarjetas de débito', entities.debit);
+        if (includeCards) {
+            group('Tarjetas de crédito', entities.credit);
+            group('Tarjetas de débito', entities.debit);
+        }
         if (withExpense) parts.push('<option value="expense">⬆ Gasto (sale del sistema)</option>');
         return parts.join('');
     }
@@ -844,14 +851,16 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         first.category = effectiveCategory(first.to);
 
-        // Reparto entre controles: un paso por control, todos salen del mismo origen
+        // Reparto entre controles: un paso por control.
+        // Ingreso/transferencia: todos salen del mismo origen y llegan a controles distintos.
+        // Gasto: todos salen de la misma cuenta, cada uno de un control distinto, y terminan como gasto.
         if (splitOn && splitAvailable() && first.amount > 0) {
             const parts = splitParts();
             const sum = parts.reduce((a, p) => a + p.v, 0);
             const rest = Math.round((first.amount - sum) * 100) / 100;
             if (rest > 0.004) parts.push({ fund: '', v: rest });
             if (parts.length) {
-                return parts.map((p, i) => Object.assign({}, first, { to_fund: p.fund, amount: p.v, fee: i === 0 ? first.fee : 0 }));
+                return parts.map((p, i) => Object.assign({}, first, mode === 'gasto' ? { from_fund: p.fund } : { to_fund: p.fund }, { amount: p.v, fee: i === 0 ? first.fee : 0 }));
             }
         }
 
@@ -949,8 +958,19 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // ---------- Reparto entre controles ----------
     // Disponible cuando el dinero llega a una cuenta (ingreso o transferencia) y no hay pasos encadenados
+    // En gasto el reparto es de dónde sale (cuenta de origen); en ingreso/transferencia, a dónde llega.
+    function splitAccount() {
+        return accountOf(mode === 'gasto' ? el.from.value : el.to.value);
+    }
     function splitAvailable() {
-        return mode !== 'gasto' && !!accountOf(el.to.value) && extraNodes().length === 0;
+        return !!splitAccount() && extraNodes().length === 0;
+    }
+    function splitFundRow() {
+        return (mode === 'gasto' ? el.fromFund : el.toFund).closest('.bm-fundrow');
+    }
+    function restoreFundRows() {
+        fillFund(el.fromFund, el.from.value, '');
+        fillFund(el.toFund, el.to.value, '');
     }
 
     function splitParts() {
@@ -963,7 +983,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function renderSplit() {
-        const acc = accountOf(el.to.value);
+        const acc = splitAccount();
         const keep = {};
         el.splitRows.querySelectorAll('.sp-amount').forEach(i => { keep[i.dataset.fund] = i.value; });
         const list = activeFunds(acc);
@@ -991,7 +1011,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function setSplit(on) {
         splitOn = on;
         if (on) renderSplit();
-        else fillFund(el.toFund, el.to.value, '');
+        else restoreFundRows();
         refresh();
     }
 
@@ -1004,7 +1024,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Crear un control sin salir de la hoja
     function addFundInline() {
-        const acc = accountOf(el.to.value);
+        const acc = splitAccount();
         const name = el.splitNew.value.trim();
         if (!acc || !name) return;
         postForm(urls.fundSave, { bank_account_id: acc.id, name }).then(({ ok, data }) => {
@@ -1025,10 +1045,13 @@ document.addEventListener('DOMContentLoaded', function () {
         byId('bmFeeBtn').classList.toggle('d-none', showFee || mode === 'ingreso');
 
         const avail = splitAvailable();
-        if (!avail && splitOn) { splitOn = false; fillFund(el.toFund, el.to.value, ''); }
+        if (!avail && splitOn) { splitOn = false; restoreFundRows(); }
+        el.splitArea.classList.toggle('d-none', !avail);
         el.splitWrap.classList.toggle('d-none', !avail || splitOn);
         el.split.classList.toggle('d-none', !(avail && splitOn));
-        if (splitOn) { el.toFund.closest('.bm-fundrow').classList.add('d-none'); updateSplit(); }
+        byId('bmSplitBtnText').textContent = mode === 'gasto' ? 'Repartir el gasto entre controles' : 'Repartir entre controles';
+        byId('bmSplitTitle').textContent = mode === 'gasto' ? 'Repartir el gasto entre controles' : 'Repartir entre controles';
+        if (splitOn) { splitFundRow().classList.add('d-none'); updateSplit(); }
 
         const steps = stepsFromForm();
         const last = steps[steps.length - 1];
@@ -1054,8 +1077,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // ---------- Eventos del formulario ----------
     el.amount.addEventListener('input', () => { cleanDecimal(el.amount); refresh(); });
     el.fee.addEventListener('input', () => { cleanDecimal(el.fee); refresh(); });
-    el.from.addEventListener('change', () => { fillFund(el.fromFund, el.from.value, ''); refresh(); });
-    el.to.addEventListener('change', () => { fillFund(el.toFund, el.to.value, ''); if (splitOn) renderSplit(); refresh(); });
+    el.from.addEventListener('change', () => { fillFund(el.fromFund, el.from.value, ''); if (splitOn && mode === 'gasto') renderSplit(); refresh(); });
+    el.to.addEventListener('change', () => { fillFund(el.toFund, el.to.value, ''); if (splitOn && mode !== 'gasto') renderSplit(); refresh(); });
     el.fromFund.addEventListener('change', refresh);
     el.toFund.addEventListener('change', refresh);
     form.addEventListener('input', clearError);
@@ -1066,7 +1089,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!tab || tab.dataset.mode === mode) return;
         const switchingKind = (tab.dataset.mode === 'gasto') !== (mode === 'gasto') || tab.dataset.mode === 'ingreso' || mode === 'ingreso';
         applyMode(tab.dataset.mode);
-        if (mode === 'gasto') splitOn = false;
+        splitOn = false;   // el reparto cambia de lado (origen/destino) según el tipo
         if (switchingKind) category = '';
         el.catOther.classList.add('d-none');
         el.catOther.value = '';
@@ -1501,7 +1524,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     function addEditStep(s) {
         s = s || {};
-        const fromHtml = optionsHtml(false).replace('<option value="">Seleccionar…</option>', '<option value="">Seleccionar…</option><option value="external">⬇ Ingreso externo</option>');
+        const fromHtml = optionsHtml(false, true).replace('<option value="">Seleccionar…</option>', '<option value="">Seleccionar…</option><option value="external">⬇ Ingreso externo</option>');
         const div = document.createElement('div');
         div.className = 'edit-step border rounded p-2 p-md-3 mb-3 bg-light';
         div.innerHTML =
@@ -1521,7 +1544,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const q = c => div.querySelector(c);
         q('.e-from').innerHTML = fromHtml;
-        q('.e-to').innerHTML = optionsHtml(true);
+        q('.e-to').innerHTML = optionsHtml(true, true);
         const setSel = (sel, v) => {
             if (v && !Array.from(sel.options).some(o => o.value === v)) sel.insertAdjacentHTML('beforeend', '<option value="' + escHtml(v) + '">' + escHtml(v) + '</option>');
             sel.value = v || '';
