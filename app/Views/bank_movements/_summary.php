@@ -241,7 +241,7 @@ $special  = array_filter($accounts, fn ($a) => $a->interest || $a->goal);
                                     </div>
                                 <?php endforeach; ?>
                                 <div class="d-flex justify-content-between small py-1 text-muted border-top">
-                                    <span><i class="fa-regular fa-folder me-1"></i>Sin asignar</span>
+                                    <span><i class="fa-regular fa-folder me-1   "></i>Sin asignar</span>
                                     <span class="fw-semibold <?= $a->unassigned < 0 ? 'text-danger' : '' ?>"><?= $money($a->unassigned) ?></span>
                                 </div>
                             </div>

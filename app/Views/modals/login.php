@@ -403,13 +403,20 @@
 
     /* ── Responsive: stack on mobile ─────────── */
     @media (max-width: 600px) {
-        .kinder-login-dialog  { margin: .75rem; max-width: calc(100% - 1.5rem); }
-        .kinder-login-content { flex-direction: column; min-height: unset; }
-        .kinder-login-panel   { width: 100%; padding: 2rem 1.5rem; min-height: 160px; border-radius: 0; }
-        .kinder-login-panel-inner h3   { font-size: 1.3rem; }
+        .kinder-login-dialog  { margin: .75rem auto; width: calc(100% - 1.5rem); max-width: calc(100% - 1.5rem); min-height: calc(100% - 1.5rem); }
+        .kinder-login-content { flex-direction: column; min-height: unset; width: 100%; border-radius: 20px; }
+        .kinder-login-panel   { width: 100%; min-height: 0; border-radius: 0; }
+        .kinder-login-panel-inner { padding: 1.1rem 1rem; display: flex; align-items: center; justify-content: center; gap: .75rem; text-align: left; }
+        .kinder-login-panel-inner .kinder-login-logo { width: 44px !important; height: 44px !important; margin: 0 !important; flex-shrink: 0; animation: none; }
+        .kinder-login-panel-inner .kinder-login-logo i { font-size: 1.1rem !important; }
+        .kinder-login-panel-inner h3   { font-size: 1.25rem; margin: 0; }
         .kinder-login-panel-inner p    { display: none; }
         .kp-s1,.kp-s2,.kp-s3          { display: none; }
-        .kinder-login-form-panel { padding: 1.8rem 1.5rem; }
+        .kinder-login-form-panel { padding: 1.4rem 1.2rem 1.5rem; min-width: 0; }
+        .kinder-form-header { margin-bottom: 1.2rem; }
+        .kinder-form-header h5 { font-size: 1.35rem; }
+        /* 16px evita el zoom automático de iOS al enfocar un campo (la página queda más grande que la pantalla) */
+        .kinder-input-wrap input { font-size: 16px; }
         .kinder-close-btn { background: rgba(0,0,0,.18); color: white; border-color: rgba(0,0,0,.1); top: 10px; right: 10px; }
     }
 </style>

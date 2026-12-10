@@ -320,8 +320,10 @@
         display: block;
     }
 
-    body:not(.sb-mini) .sb-flyout {
-        display: none !important;
+    @media (min-width: 992px) {
+        body:not(.sb-mini) .sb-flyout {
+            display: none !important;
+        }
     }
 
     .sb-flyout-title {
@@ -409,34 +411,136 @@
         color: white;
     }
 
-    /* ─── RESPONSIVE ────────────────────────────────────────────────────── */
-    @media (max-width: 768px) {
-        #layoutSidenav_nav {
-            left: -240px !important;
-            width: 240px !important;
-            top: 0 !important;
-            transition: left .3s ease !important;
-            z-index: 1025;
+    /* ─── RESPONSIVE (móvil / tablet < 992px) ─────────────────────────── */
+    #sbBackdrop {
+        display: none;
+    }
+
+    @media (max-width: 991.98px) {
+
+        /* Panel off-canvas completo (nunca el rail de iconos), debajo de la navbar */
+        #layoutSidenav_nav,
+        body.sb-mini #layoutSidenav_nav,
+        body.sb-hidden #layoutSidenav_nav {
+            left: 0 !important;
+            width: min(285px, 85vw) !important;
+            top: var(--nb-h, 54px) !important;
+            transform: translateX(-105%) !important;
+            transition: transform .28s cubic-bezier(.4, 0, .2, 1) !important;
+            z-index: 1045 !important;
+            margin-top: 0 !important;
+            overflow: hidden;
         }
 
-        #layoutSidenav_nav.sb-open {
-            left: 0 !important;
+        html body #layoutSidenav_nav.sb-open {
+            transform: translateX(0) !important;
             box-shadow: 8px 0 40px rgba(0, 0, 0, .55) !important;
         }
 
-        body.sb-mini #layoutSidenav_nav {
-            width: 240px !important;
+        /* Fondo oscuro: un toque fuera cierra el panel */
+        #sbBackdrop {
+            display: block;
+            position: fixed;
+            inset: var(--nb-h, 54px) 0 0 0;
+            background: rgba(15, 23, 42, .55);
+            z-index: 1044;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity .25s ease, visibility .25s ease;
         }
 
-        #layoutSidenav_content {
+        body.sb-mobile-open #sbBackdrop {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        body.sb-mobile-open {
+            overflow: hidden;
+        }
+
+        /* El contenido ocupa todo el ancho: sin margen del rail ni relleno heredado */
+        #layoutSidenav_content,
+        body.sb-mini #layoutSidenav_content,
+        body.sb-hidden #layoutSidenav_content {
             margin-left: 0 !important;
+            margin-top: 0 !important;
+            padding-left: 0 !important;
+            padding-bottom: 0 !important;
+            width: 100%;
+            max-width: 100%;
         }
 
         .close-mobile-nav {
+            display: none !important;
+        }
+
+        /* El panel móvil siempre se muestra expandido (anula las reglas del modo mini) */
+        body #layoutSidenav_nav .nav-link-label {
+            display: block !important;
+        }
+
+        body #layoutSidenav_nav .sb-sidenav-collapse-arrow {
+            display: block !important;
+        }
+
+        body #layoutSidenav_nav .sb-sidenav-menu-heading {
+            display: block !important;
+        }
+
+        body #layoutSidenav_nav .sb-sidenav-menu>.nav>.nav-link {
+            width: auto !important;
+            margin: 2px .5rem !important;
+            padding: .75rem .9rem !important;
+            gap: 12px !important;
+            justify-content: flex-start !important;
+            font-size: .92rem !important;
+        }
+
+        body #layoutSidenav_nav .sb-nav-link-icon {
+            font-size: 1rem !important;
+            width: 22px !important;
+        }
+
+        /* ── Submenús como acordeón dentro del panel ── */
+        #layoutSidenav_nav .sb-flyout {
+            position: static !important;
+            display: none;
+            left: auto !important;
+            top: auto !important;
+            min-width: 0;
+            width: auto;
+            margin: 2px .6rem 8px 1.4rem;
+            padding: .3rem;
+            background: rgba(255, 255, 255, .03);
+            border: 1px solid rgba(255, 255, 255, .06);
+            border-left: 2px solid rgba(26, 86, 219, .55);
+            border-radius: 8px;
+            box-shadow: none;
+            z-index: auto;
+        }
+
+        #layoutSidenav_nav .sb-flyout.sb-flyout-on {
             display: block;
+        }
+
+        #layoutSidenav_nav .sb-flyout .nav-link {
+            padding: .65rem .8rem !important;
+            font-size: .88rem !important;
+            margin: 1px 0 !important;
+        }
+
+        #layoutSidenav_nav .sb-flyout .sb-flyout-title {
+            display: none;
+        }
+
+        #layoutSidenav_nav .sb-flyout .sb-flyout-sub-label {
+            display: block;
+            padding: .4rem .8rem .1rem;
         }
     }
 </style>
+
+<div id="sbBackdrop"></div>
 
 <div id="layoutSidenav_nav">
     <span class="close-mobile-nav" id="closeMobileNav"><i class="fa-solid fa-xmark"></i></span>
@@ -596,9 +700,51 @@
 <script>
     document.addEventListener('DOMContentLoaded', function() {
 
-        /* ── MOVE FLYOUTS + TOOLTIP TO BODY (escape stacking context) ─ */
-        document.querySelectorAll('.sb-flyout, #sb-tip').forEach(function(el) {
-            document.body.appendChild(el);
+        const mq = window.matchMedia('(max-width: 991.98px)');
+        const isMobileNav = () => mq.matches;
+        const navEl = document.getElementById('layoutSidenav_nav');
+        const tipEl = document.getElementById('sb-tip');
+
+        /* ── PANEL MÓVIL (off-canvas) ─────────────────────────────────── */
+        function setMobileOpen(open) {
+            navEl.classList.toggle('sb-open', open);
+            document.body.classList.toggle('sb-mobile-open', open);
+        }
+        window.sbMobile = {
+            open: () => setMobileOpen(true),
+            close: () => setMobileOpen(false),
+            toggle: () => setMobileOpen(!navEl.classList.contains('sb-open')),
+            isMobile: isMobileNav
+        };
+
+        /* ── UBICAR FLYOUTS ───────────────────────────────────────────
+           Escritorio: viven en <body> (escapan del stacking context).
+           Móvil: van junto a su disparador y funcionan como acordeón.
+           Se recoloca cada vez que se cruza el breakpoint. */
+        function placeFlyouts() {
+            document.querySelectorAll('[data-flyout-id]').forEach(function(trigger) {
+                const flyout = document.getElementById('flyout-' + trigger.dataset.flyoutId);
+                if (!flyout) return;
+                flyout.classList.remove('sb-flyout-on');
+                flyout.style.top = '';
+                trigger.classList.add('collapsed');
+                trigger.setAttribute('aria-expanded', 'false');
+                if (isMobileNav()) {
+                    trigger.insertAdjacentElement('afterend', flyout);
+                } else {
+                    document.body.appendChild(flyout);
+                }
+            });
+            if (tipEl) {
+                if (isMobileNav()) navEl.appendChild(tipEl);
+                else document.body.appendChild(tipEl);
+            }
+        }
+        placeFlyouts();
+        mq.addEventListener('change', function() {
+            setMobileOpen(false);
+            placeFlyouts();
+            openActiveSubmenuMobile();
         });
 
         /* ── ACTIVE LINK DETECTION ──────────────────────────────────── */
@@ -631,6 +777,22 @@
             }
         });
 
+        /* Móvil: si la página actual está dentro de un submenú, déjalo abierto */
+        function openActiveSubmenuMobile() {
+            if (!isMobileNav()) return;
+            document.querySelectorAll('.sb-flyout .nav-link.active').forEach(function(a) {
+                const fl = a.closest('.sb-flyout');
+                if (!fl) return;
+                fl.classList.add('sb-flyout-on');
+                const t = document.querySelector('[data-flyout-id="' + fl.id.replace('flyout-', '') + '"]');
+                if (t) {
+                    t.classList.remove('collapsed');
+                    t.setAttribute('aria-expanded', 'true');
+                }
+            });
+        }
+        openActiveSubmenuMobile();
+
         /* ── FLYOUT PANELS ──────────────────────────────────────────── */
         let hideTimer = null;
 
@@ -642,6 +804,7 @@
         }
 
         function positionAndShow(trigger, flyout) {
+            if (isMobileNav()) return;
             if (!document.body.classList.contains('sb-mini')) return;
             clearTimeout(hideTimer);
             hideFlyouts();
@@ -662,25 +825,49 @@
             const flyout = document.getElementById('flyout-' + trigger.dataset.flyoutId);
             if (!flyout) return;
 
-            // Hover: show flyout
+            // Hover: show flyout (solo escritorio/rail)
             trigger.addEventListener('mouseenter', function() {
+                if (isMobileNav()) return;
                 positionAndShow(trigger, flyout);
             });
             trigger.addEventListener('mouseleave', function() {
+                if (isMobileNav()) return;
                 hideTimer = setTimeout(hideFlyouts, 150);
             });
             flyout.addEventListener('mouseenter', function() {
+                if (isMobileNav()) return;
                 clearTimeout(hideTimer);
             });
             flyout.addEventListener('mouseleave', function() {
+                if (isMobileNav()) return;
                 hideTimer = setTimeout(hideFlyouts, 150);
             });
 
-            // Click in mini mode: toggle flyout instead of Bootstrap collapse
+            // Click: en móvil abre/cierra el submenú en línea;
+            // en el rail (mini) muestra el flyout lateral.
             trigger.addEventListener('click', function(e) {
-                if (!document.body.classList.contains('sb-mini')) return;
                 e.preventDefault();
                 e.stopImmediatePropagation();
+
+                if (isMobileNav()) {
+                    const abre = !flyout.classList.contains('sb-flyout-on');
+                    // Acordeón: se cierran los demás submenús y se alterna el tocado
+                    document.querySelectorAll('.sb-flyout.sb-flyout-on').forEach(function(f) {
+                        f.classList.remove('sb-flyout-on');
+                    });
+                    document.querySelectorAll('[data-flyout-id]').forEach(function(t) {
+                        t.classList.add('collapsed');
+                        t.setAttribute('aria-expanded', 'false');
+                    });
+                    if (abre) {
+                        flyout.classList.add('sb-flyout-on');
+                        trigger.classList.remove('collapsed');
+                        trigger.setAttribute('aria-expanded', 'true');
+                    }
+                    return;
+                }
+
+                if (!document.body.classList.contains('sb-mini')) return;
                 if (flyout.classList.contains('sb-flyout-on')) {
                     hideFlyouts();
                 } else {
@@ -705,18 +892,22 @@
             });
         });
 
-        /* ── MOBILE CLOSE BUTTON ────────────────────────────────────── */
+        /* ── CERRAR PANEL MÓVIL ─────────────────────────────────────── */
         const closeBtn = document.getElementById('closeMobileNav');
-        if (closeBtn) {
-            closeBtn.addEventListener('click', function() {
-                document.getElementById('layoutSidenav_nav').classList.remove('sb-open');
+        if (closeBtn) closeBtn.addEventListener('click', () => setMobileOpen(false));
+
+        const backdrop = document.getElementById('sbBackdrop');
+        if (backdrop) backdrop.addEventListener('click', () => setMobileOpen(false));
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') setMobileOpen(false);
+        });
+
+        // Cerrar el panel al tocar un enlace de navegación en móvil
+        document.querySelectorAll('#layoutSidenav_nav a.nav-link[href]:not([href="#"])').forEach(function(link) {
+            link.addEventListener('click', function() {
+                if (isMobileNav()) setMobileOpen(false);
             });
-        }
-        const sidebarToggle = document.getElementById('sidebarToggle');
-        if (sidebarToggle && window.innerWidth <= 768) {
-            sidebarToggle.addEventListener('click', function() {
-                document.getElementById('layoutSidenav_nav').classList.toggle('sb-open');
-            });
-        }
+        });
     });
 </script>

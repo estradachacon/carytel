@@ -41,7 +41,13 @@
             color: var(--dark);
             background: var(--white);
             overflow-x: hidden;
+            overflow-x: clip;
+            max-width: 100%;
         }
+
+        /* Evita que gutters (g-5) y animaciones AOS (fade-left/right) ensanchen la página en móvil */
+        section, footer { overflow-x: clip; }
+        img, svg, video { max-width: 100%; }
 
         h1, h2, h3, h4, h5, h6 { font-family: 'Plus Jakarta Sans', sans-serif; }
 
@@ -115,7 +121,11 @@
         }
         .navbar-toggler-corp:hover { background: rgba(255,255,255,.15); }
 
-        .offcanvas-corp { background: var(--dark); }
+        .offcanvas-corp {
+            background: var(--dark);
+            /* Nunca más ancho que la pantalla del móvil */
+            --bs-offcanvas-width: min(400px, 86vw);
+        }
         .offcanvas-corp .offcanvas-header { border-bottom: 1px solid rgba(255,255,255,.08); }
         .offcanvas-corp .nav-link {
             color: rgba(255,255,255,.75); font-weight: 500;
@@ -630,6 +640,24 @@
         }
         @media (max-width:768px) {
             .hero-title { font-size:2rem; }
+            .row.g-5 { --bs-gutter-x:1.5rem; --bs-gutter-y:2rem; }
+            .hero-section .row { min-height:auto !important; padding-top:6rem !important; padding-bottom:3rem !important; }
+            .hero-badge { max-width:100%; font-size:.75rem; line-height:1.35; padding:.4rem .9rem; }
+            .hero-subtitle { font-size:1rem; }
+            .hero-cta > a { width:100%; justify-content:center; }
+            .services-section, .features-section, .process-section, .contact-section { padding:3.5rem 0; }
+            .cta-section { padding:3.5rem 0; }
+            .btn-cta-white, .btn-cta-outline { width:100%; justify-content:center; }
+            .feature-visual { padding:1.5rem 1.1rem; }
+            .fv-item-label { font-size:.82rem; }
+            .experience-badge { padding:.85rem 1.1rem; }
+            .contact-card a, .footer-links a { overflow-wrap:anywhere; }
+            .footer-section { padding-top:3rem; }
+            .footer-bottom { justify-content:center; text-align:center; }
+        }
+        @media (max-width:768px) {
+            .scroll-top     { right:1rem; bottom:1.25rem; width:40px; height:40px; }
+            .whatsapp-float { left:1rem;  bottom:1.25rem; width:46px; height:46px; font-size:1.3rem; }
         }
     </style>
 </head>

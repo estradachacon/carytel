@@ -407,6 +407,92 @@
             margin: 0 0 1rem;
             border-radius: 10px;
         }
+
+        /* ============================================================
+           RESPONSIVE (móvil / tablet < 992px)
+        ============================================================ */
+        html,
+        body {
+            max-width: 100%;
+            overflow-x: hidden;
+        }
+
+        @media (max-width: 991.98px) {
+            .sb-topnav {
+                padding: 0 .75rem !important;
+                gap: .25rem;
+            }
+
+            #layoutSidenav {
+                overflow: visible !important;
+            }
+
+            #layoutSidenav_content {
+                min-height: calc(100vh - var(--nb-h));
+                overflow-x: hidden;
+            }
+
+            #layoutSidenav_content main {
+                padding: 1rem .85rem 1.5rem;
+                max-width: 100%;
+            }
+
+            #layoutSidenav_content main img,
+            #layoutSidenav_content main canvas,
+            #layoutSidenav_content main video {
+                max-width: 100%;
+                height: auto;
+            }
+
+            /* Tablas anchas: desplazamiento horizontal dentro de su contenedor, no de toda la página */
+            #layoutSidenav_content .dt-container,
+            #layoutSidenav_content .dataTables_wrapper,
+            #layoutSidenav_content .table-responsive {
+                max-width: 100%;
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+            }
+
+            #layoutSidenav_content .card,
+            #layoutSidenav_content .card-body {
+                max-width: 100%;
+            }
+
+            #layoutSidenav_content .row {
+                --bs-gutter-x: 1rem;
+            }
+
+            /* Evita el zoom automático de iOS al enfocar campos */
+            #layoutSidenav_content input:not([type=checkbox]):not([type=radio]),
+            #layoutSidenav_content select,
+            #layoutSidenav_content textarea {
+                font-size: 16px;
+            }
+
+            .modal-dialog {
+                margin: .75rem auto;
+                max-width: calc(100% - 1.5rem);
+            }
+        }
+
+        @media (max-width: 575.98px) {
+
+            /* Notificaciones: panel a lo ancho de la pantalla (360px fijos se salían del viewport) */
+            .sb-topnav .notif-dropdown-menu.show {
+                position: fixed !important;
+                top: calc(var(--nb-h) + 6px) !important;
+                left: .5rem !important;
+                right: .5rem !important;
+                width: auto !important;
+                max-height: calc(100vh - var(--nb-h) - 1.5rem) !important;
+                transform: none !important;
+                inset: calc(var(--nb-h) + 6px) .5rem auto .5rem !important;
+            }
+
+            .sb-topnav .dropdown-menu.show:not(.notif-dropdown-menu) {
+                max-width: calc(100vw - 1rem);
+            }
+        }
     </style>
 </head>
 
@@ -584,36 +670,46 @@
             }
         });
 
-        /* ---- Sidebar toggle (persiste en localStorage) ---- */
-(function () {
-    const MINI   = 'sb-mini';
-    const HIDDEN = 'sb-hidden';
-    const body   = document.body;
-    const btn    = document.getElementById('sidebarToggle');
+        /* ---- Sidebar toggle ----
+           Escritorio (>= 992px): rail mini <-> oculto, persiste en localStorage.
+           Móvil/tablet: panel off-canvas; un toque lo abre/cierra (lógica en sidebar.php). */
+        (function() {
+            const MINI = 'sb-mini';
+            const HIDDEN = 'sb-hidden';
+            const body = document.body;
+            const btn = document.getElementById('sidebarToggle');
+            const mq = window.matchMedia('(max-width: 991.98px)');
 
-    let saved = localStorage.getItem('sidebarState') || 'mini';
+            let saved = localStorage.getItem('sidebarState') || 'mini';
+            body.classList.remove(MINI, HIDDEN);
+            body.classList.add(saved === 'hidden' ? HIDDEN : MINI);
 
-    body.classList.remove(MINI, HIDDEN);
+            // SB Admin (scripts.js) también escucha este botón con su propio estado;
+            // lo desactivamos para que sólo mande este controlador.
+            if (window.jQuery) jQuery('#sidebarToggle').off('click');
 
-    if (saved === 'hidden') {
-        body.classList.add(HIDDEN);
-    } else {
-        body.classList.add(MINI);
-    }
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
 
-    btn.addEventListener('click', function () {
+                if (mq.matches) {
+                    if (window.sbMobile) window.sbMobile.toggle();
+                    return;
+                }
 
-        if (body.classList.contains(MINI)) {
-            body.classList.replace(MINI, HIDDEN);
-            localStorage.setItem('sidebarState', 'hidden');
+                if (body.classList.contains(MINI)) {
+                    body.classList.replace(MINI, HIDDEN);
+                    localStorage.setItem('sidebarState', 'hidden');
+                } else {
+                    body.classList.replace(HIDDEN, MINI);
+                    localStorage.setItem('sidebarState', 'mini');
+                }
+            });
 
-        } else {
-            body.classList.replace(HIDDEN, MINI);
-            localStorage.setItem('sidebarState', 'mini');
-        }
-
-    });
-})();
+            // Al abrir notificaciones / menú de usuario en móvil, se cierra el panel lateral
+            document.addEventListener('show.bs.dropdown', function() {
+                if (mq.matches && window.sbMobile) window.sbMobile.close();
+            });
+        })();
 
         /* ---- Notificaciones ---- */
         let notifActivas = 0;
