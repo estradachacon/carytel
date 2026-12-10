@@ -1150,6 +1150,13 @@ document.addEventListener('DOMContentLoaded', function () {
     modalEl.addEventListener('shown.bs.modal', () => { el.amount.focus(); });
     document.querySelectorAll('.bm-open').forEach(btn => btn.addEventListener('click', () => openModal(btn.dataset.mode)));
 
+    // Enlace directo desde el dashboard: /bank-movements?nuevo=gasto|ingreso|transferencia
+    const nuevo = new URLSearchParams(location.search).get('nuevo');
+    if (['gasto', 'ingreso', 'transferencia'].includes(nuevo) && document.querySelector('.bm-open')) {
+        openModal(nuevo);
+        history.replaceState(null, '', location.pathname);
+    }
+
     // Registrar la capitalización de interés del mes anterior (precargada; el usuario confirma)
     summaryContainer.addEventListener('click', e => {
         const btn = e.target.closest('.bm-register-interest');
