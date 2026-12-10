@@ -740,7 +740,15 @@ class BankMovementController extends BaseController
     private function resultsData(array $f): array
     {
         $builder    = $this->applyFilters($f);
-        $operations = $builder->paginate($f['perPage'], 'default', max(1, (int) $this->request->getGet('page')));
+        // Sin página (o "last"): la más reciente, que con orden ascendente es la última
+        $pageParam = $this->request->getGet('page');
+        if ($pageParam === null || $pageParam === '' || $pageParam === 'last') {
+            $totalRows = $builder->countAllResults(false);
+            $page      = max(1, (int) ceil($totalRows / $f['perPage']));
+        } else {
+            $page = max(1, (int) $pageParam);
+        }
+        $operations = $builder->paginate($f['perPage'], 'default', $page);
         $pager      = $builder->pager;
         $this->hydrate($operations);
         $this->attachBalances($operations, $f);

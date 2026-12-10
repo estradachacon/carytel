@@ -482,12 +482,12 @@ document.addEventListener('DOMContentLoaded', function () {
             kind: f.kind.value,
             balance: f.balance.value,
             perPage: f.perPage.value,
-            page: page || 1,
+            page: page || 'last',
         });
     }
 
     // ---------------- Historial y saldos ----------------
-    function loadResults(page = 1) {
+    function loadResults(page = 'last') {
         currentPage = page;
         spinner.style.display = 'inline-block';
         fetch(urls.search + '?' + filterParams(page) + '&_=' + Date.now(), { headers: headers(), cache: 'no-store' })
@@ -509,7 +509,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (f.from.value && d < f.from.value) f.from.value = d;
         if (f.to.value && d > f.to.value) f.to.value = d;
     }
-    function reloadAll(page) { loadResults(page || 1); loadSummary(); }
+    function reloadAll(page) { loadResults(page || 'last'); loadSummary(); }
 
     function bindResults() {
         tableContainer.querySelectorAll('#pagination-links a').forEach(a => {
@@ -537,7 +537,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 e.preventDefault();
                 f.entity.value = (f.entity.value === a.dataset.entity) ? '' : a.dataset.entity;
                 markActiveEntity();
-                loadResults(1);
+                loadResults('last');
             };
         });
         markActiveEntity();
@@ -574,22 +574,31 @@ document.addEventListener('DOMContentLoaded', function () {
         window.location.href = urls.export + '?' + filterParams(1);
     });
 
+    // F8 (PC): abre el registro rápido de movimientos
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'F8' || e.ctrlKey || e.altKey || e.metaKey) return;
+        const btn = document.querySelector('.bm-open[data-mode="gasto"]');
+        if (!btn || document.querySelector('.modal.show')) return;
+        e.preventDefault();
+        btn.click();
+    });
+
     let searchTimer;
-    f.q.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => loadResults(1), 300); });
-    [f.entity, f.kind, f.perPage, f.balance].forEach(el => el.addEventListener('change', () => { markActiveEntity(); loadResults(1); }));
-    [f.from, f.to].forEach(el => el.addEventListener('change', () => reloadAll(1)));
+    f.q.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => loadResults('last'), 300); });
+    [f.entity, f.kind, f.perPage, f.balance].forEach(el => el.addEventListener('change', () => { markActiveEntity(); loadResults('last'); }));
+    [f.from, f.to].forEach(el => el.addEventListener('change', () => reloadAll('last')));
     // Volver a presionar un filtro (aunque quede igual) reconsulta todo: al soltar el foco sin haber cambiado el valor
     [f.entity, f.kind, f.perPage, f.balance, f.from, f.to].forEach(el => {
         let touched = false, changed = false;
         el.addEventListener('mousedown', () => { touched = true; changed = false; });
         el.addEventListener('change', () => { changed = true; });
-        el.addEventListener('blur', () => { if (touched && !changed) reloadAll(1); touched = false; });
+        el.addEventListener('blur', () => { if (touched && !changed) reloadAll('last'); touched = false; });
     });
     document.getElementById('fRefresh').addEventListener('click', e => { e.preventDefault(); reloadAll(currentPage); });
     document.getElementById('fClear').addEventListener('click', () => {
         f.q.value = ''; f.entity.value = ''; f.kind.value = ''; f.balance.value = '';
         f.from.value = defaultFrom; f.to.value = defaultTo;
-        reloadAll(1);
+        reloadAll('last');
     });
 
     bindResults();
@@ -1260,7 +1269,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (mode !== 'gasto') remember('to_' + mode, el.to.value);
             Swal.fire({ toast: true, position: 'top', icon: 'success', title: 'Guardado', timer: 1400, showConfirmButton: false });
             revealDate(el.date.value || todayStr());
-            reloadAll(1);
+            reloadAll('last');
             if (again) {
                 // Se conserva tipo, cuenta y fecha: solo se limpia lo que cambia entre registros
                 el.amount.value = '';
@@ -1481,7 +1490,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 repartoModal.hide();
                 Swal.fire({ icon: 'success', title: 'Reparto guardado', timer: 1500, showConfirmButton: false });
                 revealDate(document.getElementById('rpDate').value);
-                reloadAll(1);
+                reloadAll('last');
                 reloadEntities();
             } else {
                 Swal.fire({ icon: 'error', title: 'No se guardó', text: data.message || 'Revisa los datos.' });
@@ -1508,7 +1517,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function setRange(from, to) {
         f.from.value = from; f.to.value = to;
         updatePeriodLabel();
-        reloadAll(1);
+        reloadAll('last');
     }
     function monthRange(base, delta) {
         const d = new Date(base.getFullYear(), base.getMonth() + delta, 1);
