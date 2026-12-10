@@ -128,15 +128,7 @@
                             <option value="reparto">Reparto</option>
                         </select>
                     </div>
-                    <div class="col-6 col-md-1">
-                        <label class="form-label small mb-1" for="perPageSelect">Mostrar</label>
-                        <select id="perPageSelect" class="form-select form-select-sm">
-                            <?php foreach ([50 => '50', 100 => '100', 500 => '500', 100000 => 'Todos'] as $n => $lbl): ?>
-                                <option value="<?= $n === 100000 ? 'all' : $n ?>" <?= $filters['perPage'] == $n ? 'selected' : '' ?>><?= $lbl ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="col-md-1">
+                    <div class="col-md-2">
                         <button class="btn btn-sm btn-outline-secondary w-100" id="fClear" title="Mes actual, sin filtros"><i class="fa fa-times"></i> Limpiar</button>
                     </div>
                 </div>
@@ -148,6 +140,14 @@
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                     <h5 class="mb-0">Historial</h5>
                     <div class="d-flex flex-wrap align-items-center gap-2">
+                        <div class="d-flex align-items-center gap-1">
+                            <label class="small text-muted mb-0" for="perPageSelect">Mostrar</label>
+                            <select id="perPageSelect" class="form-select form-select-sm" style="width:auto">
+                                <?php foreach ([50 => '50', 100 => '100', 500 => '500', 100000 => 'Todos'] as $n => $lbl): ?>
+                                    <option value="<?= $n === 100000 ? 'all' : $n ?>" <?= $filters['perPage'] == $n ? 'selected' : '' ?>><?= $lbl ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
                         <a href="#" id="fExport" class="btn btn-sm btn-success"><i class="fa-solid fa-file-excel"></i> Exportar Excel</a>
                         <div class="btn-group btn-group-sm" role="group" aria-label="Mes">
                             <button type="button" class="btn btn-outline-secondary" id="pPrev" title="Mes anterior"><i class="fa-solid fa-chevron-left"></i></button>
@@ -497,6 +497,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 loadResults(new URL(a.href).searchParams.get('page') || 1);
             });
         });
+        const wrap = tableContainer.querySelector('.bm-sheet-wrap'); if (wrap) wrap.scrollTop = wrap.scrollHeight;
         tableContainer.querySelectorAll('.toggle-legs').forEach(btn => {
             btn.onclick = () => document.querySelector(btn.dataset.target)?.classList.toggle('d-none');
         });

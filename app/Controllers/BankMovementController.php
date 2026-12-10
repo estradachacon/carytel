@@ -639,7 +639,7 @@ class BankMovementController extends BaseController
             $builder->groupEnd();
         }
 
-        return $builder->orderBy('operation_date', 'DESC')->orderBy('id', 'DESC');
+        return $builder->orderBy('operation_date', 'ASC')->orderBy('id', 'ASC');
     }
 
     /** Agrega tramos, recorrido, origen/destino y comisiones a las operaciones. */
