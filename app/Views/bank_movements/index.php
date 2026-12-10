@@ -166,6 +166,7 @@
                                 <?php endforeach; ?>
                             </select>
                         </div>
+                        <a href="#" id="fRefresh" class="btn btn-sm btn-outline-primary" title="Volver a consultar y recalcular"><i class="fa-solid fa-rotate"></i> Actualizar</a>
                         <a href="#" id="fExport" class="btn btn-sm btn-success"><i class="fa-solid fa-file-excel"></i> Exportar Excel</a>
                         <div class="btn-group btn-group-sm" role="group" aria-label="Mes">
                             <button type="button" class="btn btn-outline-secondary" id="pPrev" title="Mes anterior"><i class="fa-solid fa-chevron-left"></i></button>
@@ -489,7 +490,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function loadResults(page = 1) {
         currentPage = page;
         spinner.style.display = 'inline-block';
-        fetch(urls.search + '?' + filterParams(page), { headers: headers() })
+        fetch(urls.search + '?' + filterParams(page) + '&_=' + Date.now(), { headers: headers(), cache: 'no-store' })
             .then(r => r.text())
             .then(html => { tableContainer.innerHTML = html; bindResults(); })
             .catch(() => { tableContainer.innerHTML = '<div class="alert alert-danger">Error al cargar los movimientos.</div>'; })
@@ -497,7 +498,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function loadSummary() {
-        fetch(urls.summary + '?' + filterParams(1), { headers: headers() })
+        fetch(urls.summary + '?' + filterParams(1) + '&_=' + Date.now(), { headers: headers(), cache: 'no-store' })
             .then(r => r.text())
             .then(html => { summaryContainer.innerHTML = html; bindSummary(); });
     }
@@ -577,6 +578,14 @@ document.addEventListener('DOMContentLoaded', function () {
     f.q.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => loadResults(1), 300); });
     [f.entity, f.kind, f.perPage, f.balance].forEach(el => el.addEventListener('change', () => { markActiveEntity(); loadResults(1); }));
     [f.from, f.to].forEach(el => el.addEventListener('change', () => reloadAll(1)));
+    // Volver a presionar un filtro (aunque quede igual) reconsulta todo: al soltar el foco sin haber cambiado el valor
+    [f.entity, f.kind, f.perPage, f.balance, f.from, f.to].forEach(el => {
+        let touched = false, changed = false;
+        el.addEventListener('mousedown', () => { touched = true; changed = false; });
+        el.addEventListener('change', () => { changed = true; });
+        el.addEventListener('blur', () => { if (touched && !changed) reloadAll(1); touched = false; });
+    });
+    document.getElementById('fRefresh').addEventListener('click', e => { e.preventDefault(); reloadAll(currentPage); });
     document.getElementById('fClear').addEventListener('click', () => {
         f.q.value = ''; f.entity.value = ''; f.kind.value = ''; f.balance.value = '';
         f.from.value = defaultFrom; f.to.value = defaultTo;
