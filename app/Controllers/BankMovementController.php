@@ -67,6 +67,81 @@ class BankMovementController extends BaseController
         return view('bank_movements/_results', $this->resultsData($this->readFilters()));
     }
 
+    /** Exporta a Excel todo el historial que cumple los filtros (sin paginar). */
+    public function export()
+    {
+        $chk = requerirPermiso('ver_movimientos_bancarios');
+        if ($chk !== true) {
+            return $chk;
+        }
+
+        $f          = $this->readFilters();
+        $operations = $this->applyFilters($f)->findAll();
+        $this->hydrate($operations);
+
+        $sheet = ($ss = new \PhpOffice\PhpSpreadsheet\Spreadsheet())->getActiveSheet();
+        $sheet->setTitle('Movimientos');
+
+        $headers = ['#', 'Fecha', 'Tipo', 'Origen', 'Destino', 'Categoría', 'Descripción', 'Pasos', 'Ingreso', 'Gasto', 'Transferido', 'Comisión'];
+        $sheet->fromArray($headers, null, 'A1');
+
+        $r = 2;
+        $sumIn = $sumOut = $sumTr = $sumFee = 0.0;
+        foreach ($operations as $op) {
+            $amount = (float) $op->total_amount;
+            $in     = $op->kind === 'ingreso' ? $amount : null;
+            $out    = $op->kind === 'gasto' ? $amount : null;
+            $tr     = in_array($op->kind, ['ingreso', 'gasto'], true) ? null : $amount;
+            $sumIn += (float) $in;
+            $sumOut += (float) $out;
+            $sumTr += (float) $tr;
+            $sumFee += (float) $op->fees;
+
+            $sheet->fromArray([
+                (int) $op->id,
+                \PhpOffice\PhpSpreadsheet\Shared\Date::PHPToExcel($op->operation_date),
+                ucfirst((string) $op->kind),
+                $op->origin,
+                $op->dest,
+                implode(', ', $op->cats),
+                (string) ($op->description ?? ''),
+                $op->steps,
+                $in, $out, $tr,
+                $op->fees > 0 ? (float) $op->fees : null,
+            ], null, 'A' . $r);
+            $r++;
+        }
+
+        $last = $r - 1;
+        $sheet->setCellValue('G' . $r, 'TOTALES');
+        foreach (['I' => $sumIn, 'J' => $sumOut, 'K' => $sumTr, 'L' => $sumFee] as $col => $v) {
+            $sheet->setCellValue($col . $r, $v);
+        }
+
+        $sheet->getStyle('B2:B' . $last)->getNumberFormat()->setFormatCode('dd/mm/yyyy');
+        $sheet->getStyle('I2:L' . $r)->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle('A1:L1')->applyFromArray([
+            'font'      => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill'      => ['fillType' => 'solid', 'startColor' => ['rgb' => '1F4E78']],
+            'alignment' => ['horizontal' => 'center'],
+        ]);
+        $sheet->getStyle('A' . $r . ':L' . $r)->getFont()->setBold(true);
+        $sheet->getStyle('A1:L' . $r)->getBorders()->getAllBorders()->setBorderStyle('thin');
+        $sheet->setAutoFilter('A1:L' . max($last, 1));
+        $sheet->freezePane('A2');
+        foreach (range('A', 'L') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $period   = ($f['date_from'] ?: 'inicio') . '_' . ($f['date_to'] ?: 'hoy');
+        $filename = 'movimientos_bancarios_' . $period . '.xlsx';
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Cache-Control: max-age=0');
+        (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($ss))->save('php://output');
+        exit;
+    }
+
     /** Saldos, controles, intereses y metas (HTML parcial). */
     public function summary()
     {
@@ -525,11 +600,12 @@ class BankMovementController extends BaseController
             'date_to'   => $isDate($to) ? $to : '',
             'entity'    => preg_match('/^(account|card|fund):\d+$/', $get('entity')) ? $get('entity') : '',
             'kind'      => in_array($get('kind'), self::KINDS, true) ? $get('kind') : '',
-            'perPage'   => max(1, min(100, (int) ($this->request->getGet('perPage') ?? 10))),
+            'perPage'   => max(1, min(200, (int) ($this->request->getGet('perPage') ?? 50))),
         ];
     }
 
-    private function resultsData(array $f): array
+    /** Aplica los filtros al modelo de operaciones (compartido por historial y exportación). */
+    private function applyFilters(array $f): BankOperationModel
     {
         $db      = \Config\Database::connect();
         $builder = $this->operationModel;
@@ -563,11 +639,12 @@ class BankMovementController extends BaseController
             $builder->groupEnd();
         }
 
-        $builder->orderBy('operation_date', 'DESC')->orderBy('id', 'DESC');
+        return $builder->orderBy('operation_date', 'DESC')->orderBy('id', 'DESC');
+    }
 
-        $operations = $builder->paginate($f['perPage'], 'default', max(1, (int) $this->request->getGet('page')));
-        $pager      = $builder->pager;
-
+    /** Agrega tramos, recorrido, origen/destino y comisiones a las operaciones. */
+    private function hydrate(array $operations): void
+    {
         $legsByOp = [];
         if (!empty($operations)) {
             $ids  = array_map(fn ($o) => (int) $o->id, $operations);
@@ -586,7 +663,21 @@ class BankMovementController extends BaseController
             $main      = array_values(array_filter($op->legs, fn ($l) => !$l->is_fee));
             $op->route = $this->routeLabels($main);
             $op->fees  = array_sum(array_map(fn ($l) => $l->is_fee ? (float) $l->amount : 0, $op->legs));
+
+            $ends       = array_values(array_filter($op->route, fn ($r) => $r !== '|'));
+            $op->origin = $ends ? reset($ends) : '';
+            $op->dest   = $ends ? end($ends) : '';
+            $op->steps  = count($main);
+            $op->cats   = array_values(array_unique(array_filter(array_map(fn ($l) => $l->is_fee ? null : $l->category, $op->legs))));
         }
+    }
+
+    private function resultsData(array $f): array
+    {
+        $builder    = $this->applyFilters($f);
+        $operations = $builder->paginate($f['perPage'], 'default', max(1, (int) $this->request->getGet('page')));
+        $pager      = $builder->pager;
+        $this->hydrate($operations);
 
         return [
             'operations' => $operations,

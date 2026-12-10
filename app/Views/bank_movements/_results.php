@@ -41,10 +41,12 @@ $amountClass = fn ($k) => $k === 'ingreso' ? 'text-success' : ($k === 'gasto' ? 
 $amountSign  = fn ($k) => $k === 'ingreso' ? '+ ' : ($k === 'gasto' ? '− ' : '');
 $cats = fn ($op) => array_values(array_unique(array_filter(array_map(fn ($l) => $l->is_fee ? null : $l->category, $op->legs))));
 $mainSteps = fn ($op) => count(array_filter($op->legs, fn ($l) => !$l->is_fee));
-$sumIn = 0.0; $sumOut = 0.0;
+$sumIn = 0.0; $sumOut = 0.0; $sumOutOnly = 0.0; $sumMoved = 0.0; $sumFees = 0.0;
 foreach ($operations as $o) {
+    $sumFees += (float) $o->fees;
     if ($o->kind === 'ingreso') $sumIn += (float) $o->total_amount;
-    if ($o->kind === 'gasto') $sumOut += (float) $o->total_amount + (float) $o->fees;
+    elseif ($o->kind === 'gasto') { $sumOut += (float) $o->total_amount + (float) $o->fees; $sumOutOnly += (float) $o->total_amount; }
+    else $sumMoved += (float) $o->total_amount;
 }
 $total = $pager ? $pager->getTotal() : count($operations);
 $curPage = $pager ? $pager->getCurrentPage() : 1;
@@ -80,6 +82,28 @@ $legsTable = function ($op) use ($money) {
 };
 ?>
 
+<style>
+    .bm-sheet-wrap { overflow: auto; max-height: 70vh; border: 1px solid #c8ccd0; background: #fff; }
+    .bm-grid { border-collapse: separate; border-spacing: 0; width: 100%; font-size: .82rem; font-variant-numeric: tabular-nums; }
+    .bm-grid th, .bm-grid td { padding: .22rem .5rem; border-right: 1px solid #e1e4e8; border-bottom: 1px solid #e1e4e8; white-space: nowrap; line-height: 1.35; }
+    .bm-grid thead th { position: sticky; top: 0; z-index: 2; background: #1f4e78; color: #fff; font-weight: 600; border-color: #3a6b94; }
+    .bm-grid tfoot td { position: sticky; bottom: 0; background: #eef1f4; font-weight: 700; border-top: 2px solid #9aa3ab; }
+    .bm-grid tbody tr.bm-row:nth-child(4n+1) td { background: #f7f9fb; }
+    .bm-grid tbody tr.bm-row:hover td { background: #e8f1fb; }
+    .bm-grid .num { text-align: right; font-family: Consolas, 'Courier New', monospace; }
+    .bm-grid td.t { max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
+    .bm-grid .c-id { width: 48px; text-align: right; }
+    .bm-grid .c-date { width: 86px; }
+    .bm-grid .c-act { width: 86px; text-align: center; padding: .1rem .25rem; }
+    .bm-kind { font-weight: 600; font-size: .75rem; padding: .05rem .4rem; border-radius: 3px; }
+    .bm-k-ingreso { background: #d1e7dd; color: #0f5132; } .bm-k-gasto { background: #f8d7da; color: #842029; }
+    .bm-k-transferencia { background: #cfe2ff; color: #084298; } .bm-k-multiple { background: #fff3cd; color: #664d03; }
+    .bm-k-reparto { background: #cff4fc; color: #055160; }
+    .bm-ic { border: 0; background: transparent; padding: .1rem .3rem; color: #495057; border-radius: 3px; }
+    .bm-ic:hover { background: #dde3e9; }
+    .bm-detail > td { background: #f1f4f7; padding: .5rem .75rem; white-space: normal; }
+</style>
+
 <!-- Resumen de la página -->
 <div class="d-flex flex-wrap align-items-center gap-2 mb-2 small">
     <span class="text-muted">
@@ -89,58 +113,71 @@ $legsTable = function ($op) use ($money) {
     <?php if ($sumOut > 0): ?><span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">Gastos en esta página: <?= $money($sumOut) ?></span><?php endif; ?>
 </div>
 
-<!-- Escritorio -->
-<div class="d-none d-md-block">
-    <table class="table table-hover align-middle border">
-        <thead class="table-light">
+<!-- Escritorio: hoja tipo Excel -->
+<div class="d-none d-md-block bm-sheet-wrap">
+    <table class="bm-grid">
+        <thead>
             <tr>
-                <th style="width:120px">Fecha</th>
-                <th style="width:130px">Tipo</th>
-                <th>Recorrido</th>
-                <th>Detalle</th>
-                <th class="text-end" style="width:150px">Monto</th>
-                <th class="text-center" style="width:100px">Acciones</th>
+                <th class="c-id">#</th>
+                <th class="c-date">Fecha</th>
+                <th class="c-kind">Tipo</th>
+                <th>Origen</th>
+                <th>Destino</th>
+                <th>Categoría</th>
+                <th>Descripción</th>
+                <th class="num">Ingreso</th>
+                <th class="num">Gasto</th>
+                <th class="num">Transferido</th>
+                <th class="num">Comisión</th>
+                <th class="c-act"></th>
             </tr>
         </thead>
         <tbody>
             <?php if (empty($operations)): ?>
-                <tr><td colspan="6" class="text-center text-muted py-5"><i class="fa-regular fa-folder-open fa-2x d-block mb-2"></i>No hay movimientos para los filtros seleccionados.</td></tr>
+                <tr><td colspan="12" class="text-center text-muted py-5">No hay movimientos para los filtros seleccionados.</td></tr>
             <?php endif; ?>
-            <?php foreach ($operations as $op): $n = $mainSteps($op); ?>
-                <tr>
-                    <td class="text-nowrap">
-                        <div class="fw-semibold"><?= date('d/m/Y', strtotime($op->operation_date)) ?></div>
-                        <div class="small text-muted"><?= $dayLabel($op->operation_date) ?> · #<?= (int) $op->id ?></div>
-                    </td>
-                    <td><?= $kindBadge($op->kind) ?><?php if ($n > 1): ?><div class="small text-muted mt-1"><?= $n ?> pasos</div><?php endif; ?></td>
-                    <td><?= $route($op) ?></td>
-                    <td>
-                        <?php if (!empty($op->description)): ?><div><?= esc($op->description) ?></div><?php endif; ?>
-                        <?php foreach ($cats($op) as $cat): ?><span class="badge bg-secondary-subtle text-secondary-emphasis me-1"><i class="fa-solid fa-tag me-1"></i><?= esc($cat) ?></span><?php endforeach; ?>
-                    </td>
-                    <td class="text-end fw-bold text-nowrap <?= $amountClass($op->kind) ?>">
-                        <?= $amountSign($op->kind) . $money($op->total_amount) ?>
-                        <?php if ($op->fees > 0): ?><div class="small fw-normal text-danger">+ <?= $money($op->fees) ?> comisión</div><?php endif; ?>
-                    </td>
-                    <td class="text-center text-nowrap">
-                        <button class="btn btn-sm btn-outline-secondary toggle-legs" data-target="#legs-<?= (int) $op->id ?>" title="Ver pasos">
-                            <i class="fa-solid fa-list"></i>
-                        </button>
-                        <?php if ($canEdit): ?>
-                            <button class="btn btn-sm btn-primary edit-op" data-id="<?= (int) $op->id ?>" title="Modificar"><i class="fa-solid fa-pen"></i></button>
-                        <?php endif; ?>
-                        <?php if ($canDelete): ?>
-                            <button class="btn btn-sm btn-danger delete-op" data-id="<?= (int) $op->id ?>" title="Eliminar">
-                                <i class="fa-solid fa-trash"></i>
-                            </button>
-                        <?php endif; ?>
+            <?php foreach ($operations as $op):
+                $amt = (float) $op->total_amount;
+                $isIn = $op->kind === 'ingreso'; $isOut = $op->kind === 'gasto';
+            ?>
+                <tr class="bm-row">
+                    <td class="c-id text-muted"><?= (int) $op->id ?></td>
+                    <td class="c-date"><?= date('d/m/Y', strtotime($op->operation_date)) ?></td>
+                    <td class="c-kind"><span class="bm-kind bm-k-<?= esc($op->kind) ?>"><?= esc(ucfirst($op->kind)) ?></span><?php if ($op->steps > 1): ?> <span class="text-muted small">·<?= (int) $op->steps ?></span><?php endif; ?></td>
+                    <td class="t" title="<?= esc($op->origin) ?>"><?= esc($op->origin) ?></td>
+                    <td class="t" title="<?= esc($op->dest) ?>"><?= esc($op->dest) ?></td>
+                    <td class="t" title="<?= esc(implode(', ', $op->cats)) ?>"><?= esc(implode(', ', $op->cats)) ?></td>
+                    <td class="t" title="<?= esc($op->description ?? '') ?>"><?= esc($op->description ?? '') ?></td>
+                    <td class="num text-success"><?= $isIn ? number_format($amt, 2) : '' ?></td>
+                    <td class="num text-danger"><?= $isOut ? number_format($amt, 2) : '' ?></td>
+                    <td class="num"><?= (!$isIn && !$isOut) ? number_format($amt, 2) : '' ?></td>
+                    <td class="num text-danger"><?= $op->fees > 0 ? number_format($op->fees, 2) : '' ?></td>
+                    <td class="c-act text-nowrap">
+                        <button class="bm-ic toggle-legs" data-target="#legs-<?= (int) $op->id ?>" title="Ver recorrido y pasos"><i class="fa-solid fa-list"></i></button>
+                        <?php if ($canEdit): ?><button class="bm-ic edit-op" data-id="<?= (int) $op->id ?>" title="Modificar"><i class="fa-solid fa-pen"></i></button><?php endif; ?>
+                        <?php if ($canDelete): ?><button class="bm-ic text-danger delete-op" data-id="<?= (int) $op->id ?>" title="Eliminar"><i class="fa-solid fa-trash"></i></button><?php endif; ?>
                     </td>
                 </tr>
-                <tr id="legs-<?= (int) $op->id ?>" class="d-none">
-                    <td colspan="6" class="bg-light"><?= $legsTable($op) ?></td>
+                <tr id="legs-<?= (int) $op->id ?>" class="d-none bm-detail">
+                    <td colspan="12">
+                        <div class="mb-2 small"><strong>Recorrido:</strong> <?= $route($op) ?></div>
+                        <?= $legsTable($op) ?>
+                    </td>
                 </tr>
             <?php endforeach; ?>
         </tbody>
+        <?php if (!empty($operations)): ?>
+        <tfoot>
+            <tr>
+                <td colspan="7" class="text-end">Totales de esta página</td>
+                <td class="num text-success"><?= number_format($sumIn, 2) ?></td>
+                <td class="num text-danger"><?= number_format($sumOutOnly, 2) ?></td>
+                <td class="num"><?= number_format($sumMoved, 2) ?></td>
+                <td class="num text-danger"><?= number_format($sumFees, 2) ?></td>
+                <td></td>
+            </tr>
+        </tfoot>
+        <?php endif; ?>
     </table>
 </div>
 

@@ -131,7 +131,7 @@
                     <div class="col-6 col-md-1">
                         <label class="form-label small mb-1" for="perPageSelect">Mostrar</label>
                         <select id="perPageSelect" class="form-select form-select-sm">
-                            <?php foreach ([10, 20, 50, 100] as $n): ?>
+                            <?php foreach ([25, 50, 100, 200] as $n): ?>
                                 <option value="<?= $n ?>" <?= $filters['perPage'] == $n ? 'selected' : '' ?>><?= $n ?></option>
                             <?php endforeach; ?>
                         </select>
@@ -148,6 +148,7 @@
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                     <h5 class="mb-0">Historial</h5>
                     <div class="d-flex flex-wrap align-items-center gap-2">
+                        <a href="#" id="fExport" class="btn btn-sm btn-success"><i class="fa-solid fa-file-excel"></i> Exportar Excel</a>
                         <div class="btn-group btn-group-sm" role="group" aria-label="Mes">
                             <button type="button" class="btn btn-outline-secondary" id="pPrev" title="Mes anterior"><i class="fa-solid fa-chevron-left"></i></button>
                             <button type="button" class="btn btn-outline-secondary" id="pLabel" style="min-width:140px" title="Volver al mes actual"></button>
@@ -415,6 +416,7 @@
 document.addEventListener('DOMContentLoaded', function () {
     const urls = {
         search:   '<?= base_url('bank-movements/searchAjax') ?>',
+        export:   '<?= base_url('bank-movements/export') ?>',
         summary:  '<?= base_url('bank-movements/summary') ?>',
         entities: '<?= base_url('bank-movements/entities') ?>',
         create:   '<?= base_url('bank-movements/create') ?>',
@@ -543,6 +545,11 @@ document.addEventListener('DOMContentLoaded', function () {
             .catch(() => Swal.fire({ icon: 'error', title: 'Error', text: 'No se pudo comunicar con el servidor.' }));
         });
     }
+
+    document.getElementById('fExport').addEventListener('click', e => {
+        e.preventDefault();
+        window.location.href = urls.export + '?' + filterParams(1);
+    });
 
     let searchTimer;
     f.q.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => loadResults(1), 300); });
