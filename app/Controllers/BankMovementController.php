@@ -600,7 +600,7 @@ class BankMovementController extends BaseController
             'date_to'   => $isDate($to) ? $to : '',
             'entity'    => preg_match('/^(account|card|fund):\d+$/', $get('entity')) ? $get('entity') : '',
             'kind'      => in_array($get('kind'), self::KINDS, true) ? $get('kind') : '',
-            'perPage'   => max(1, min(200, (int) ($this->request->getGet('perPage') ?? 50))),
+            'perPage'   => $this->request->getGet('perPage') === 'all' ? 100000 : max(1, min(500, (int) ($this->request->getGet('perPage') ?? 50))),
         ];
     }
 

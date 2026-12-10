@@ -131,8 +131,8 @@
                     <div class="col-6 col-md-1">
                         <label class="form-label small mb-1" for="perPageSelect">Mostrar</label>
                         <select id="perPageSelect" class="form-select form-select-sm">
-                            <?php foreach ([25, 50, 100, 200] as $n): ?>
-                                <option value="<?= $n ?>" <?= $filters['perPage'] == $n ? 'selected' : '' ?>><?= $n ?></option>
+                            <?php foreach ([50 => '50', 100 => '100', 500 => '500', 100000 => 'Todos'] as $n => $lbl): ?>
+                                <option value="<?= $n === 100000 ? 'all' : $n ?>" <?= $filters['perPage'] == $n ? 'selected' : '' ?>><?= $lbl ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>

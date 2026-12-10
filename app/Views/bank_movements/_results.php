@@ -83,15 +83,15 @@ $legsTable = function ($op) use ($money) {
 ?>
 
 <style>
-    .bm-sheet-wrap { overflow: auto; max-height: 70vh; border: 1px solid #c8ccd0; background: #fff; }
-    .bm-grid { border-collapse: separate; border-spacing: 0; width: 100%; font-size: .82rem; font-variant-numeric: tabular-nums; }
-    .bm-grid th, .bm-grid td { padding: .22rem .5rem; border-right: 1px solid #e1e4e8; border-bottom: 1px solid #e1e4e8; white-space: nowrap; line-height: 1.35; }
+    .bm-sheet-wrap { overflow: auto; max-height: calc(100vh - 160px); min-height: 460px; border: 1px solid #c8ccd0; background: #fff; }
+    .bm-grid { border-collapse: separate; border-spacing: 0; width: 100%; font-size: .86rem; font-variant-numeric: tabular-nums; }
+    .bm-grid th, .bm-grid td { padding: .3rem .6rem; border-right: 1px solid #e1e4e8; border-bottom: 1px solid #e1e4e8; white-space: nowrap; line-height: 1.35; }
     .bm-grid thead th { position: sticky; top: 0; z-index: 2; background: #1f4e78; color: #fff; font-weight: 600; border-color: #3a6b94; }
     .bm-grid tfoot td { position: sticky; bottom: 0; background: #eef1f4; font-weight: 700; border-top: 2px solid #9aa3ab; }
     .bm-grid tbody tr.bm-row:nth-child(4n+1) td { background: #f7f9fb; }
     .bm-grid tbody tr.bm-row:hover td { background: #e8f1fb; }
     .bm-grid .num { text-align: right; font-family: Consolas, 'Courier New', monospace; }
-    .bm-grid td.t { max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
+    .bm-grid td.t { max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
     .bm-grid .c-id { width: 48px; text-align: right; }
     .bm-grid .c-date { width: 86px; }
     .bm-grid .c-act { width: 86px; text-align: center; padding: .1rem .25rem; }
