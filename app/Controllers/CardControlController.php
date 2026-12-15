@@ -408,6 +408,8 @@ class CardControlController extends BaseController
             }
         }
 
+        $zeroByCard = $this->plans->pendingByCard($today);
+
         $out    = [];
         $totals = ['debt' => 0.0, 'due' => 0.0, 'upcoming' => 0.0, 'next_due' => null, 'cards' => 0];
 
@@ -537,7 +539,8 @@ class CardControlController extends BaseController
 
             $info->pending_installments = round($info->pending_installments, 2);
             // Deuda actual = revolvente + tasa cero (por cargar). El revolvente incluye lo ya cargado y por pagar.
-            $info->zero_rate  = min($info->pending_installments, $info->debt);
+            // Solo hace falta el día de corte (no el de pago) para saber qué cuotas faltan por cargar
+            $info->zero_rate  = min((float) ($zeroByCard[$id] ?? 0), $info->debt);
             $info->revolving  = round($info->debt - $info->zero_rate, 2);
             $totals['debt'] += $info->debt;
             $totals['due']  += $info->due_now;
