@@ -62,7 +62,7 @@ $typeMap = [
             <div class="small text-muted"><i class="fa-solid fa-layer-group me-1"></i> Cuotas por facturar</div>
             <?php $pendingAll = array_sum(array_map(fn ($c) => $c->pending_installments, $cards)); ?>
             <div class="cc-kpi fw-bold"><?= $money($pendingAll) ?></div>
-            <div class="small text-muted">Compras a cuotas aún no cobradas</div>
+            <div class="small text-muted">Cuotas aún no cargadas a la tarjeta</div>
         </div>
     </div>
 </div>
@@ -159,11 +159,11 @@ $typeMap = [
                                 </div>
                                 <div class="progress my-1" style="height:6px"><div class="progress-bar bg-success" style="width:<?= $pp ?>%"></div></div>
                                 <div class="d-flex justify-content-between small text-muted flex-wrap gap-1">
-                                    <span>Cuotas cobradas <?= $pl->done ?> de <?= $pl->n ?></span>
+                                    <span>Cuotas cargadas <?= $pl->done ?> de <?= $pl->n ?></span>
                                     <?php if ($pl->finished): ?>
                                         <span class="text-success">Terminada</span>
                                     <?php elseif ($pl->next_cut): ?>
-                                        <span>Falta <?= $money($pl->remaining) ?> · próxima cuota <?= $money($pl->cuota) ?>: se aplica el <?= $fmt($pl->next_applied) ?> y se cobra en el corte del <?= $fmt($pl->next_cut) ?></span>
+                                        <span>Falta <?= $money($pl->remaining) ?> · próxima cuota <?= $money($pl->cuota) ?>: se aplica el <?= $fmt($pl->next_applied) ?> y se carga en el corte del <?= $fmt($pl->next_cut) ?></span>
                                     <?php endif; ?>
                                 </div>
                                 <?php if ($canDel): ?>

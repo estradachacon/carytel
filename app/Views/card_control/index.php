@@ -392,7 +392,7 @@ document.addEventListener('DOMContentLoaded', function () {
         } else {
             const base = firstCutOnOrAfter(card.cut, $('buyDate').value || today());
             html += '<div class="text-muted">El siguiente corte es el ' + fmt(base) + ': la primera cuota se aplica el ' + fmt(nextDay(base)) +
-                ' (medianoche) y se cobra en el estado de cuenta del corte del ' + fmt(shiftCut(card.cut, base, 1)) + '.</div>';
+                ' (medianoche) y se carga al estado de cuenta del corte del ' + fmt(shiftCut(card.cut, base, 1)) + '. No se paga sola: la pagas tú cuando pagues la tarjeta.</div>';
             if (paid > 0) html += '<div class="text-muted">Se registrará solo lo que falta (las ' + (n - paid) + ' cuotas de abajo).</div>';
         }
         box.innerHTML = html;

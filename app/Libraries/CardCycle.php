@@ -62,7 +62,7 @@ class CardCycle
      * Calendario de cuotas de una compra: [[n, cut, applied, amount], ...] solo de las cuotas aún no pagadas antes.
      *
      * La primera cuota se aplica DESPUÉS del siguiente corte: si el corte cae el 27, la cuota entra a la
-     * medianoche del 27 al 28 (applied = día 28) y por eso se cobra en el estado de cuenta del corte
+     * medianoche del 27 al 28 (applied = día 28) y por eso se carga (no se paga sola) en el estado de cuenta del corte
      * siguiente (cut = el del mes que sigue). Cada cuota posterior corre un mes.
      *
      * $amounts (opcional): montos a criterio de las cuotas pendientes, en orden. Sin ellos, cuotas
