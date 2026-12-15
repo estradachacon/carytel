@@ -269,7 +269,9 @@ $special  = array_filter($accounts, fn ($a) => $a->interest || $a->goal);
                             <div class="text-end ms-2">
                                 <?php if ($c->balance < 0): ?>
                                     <div class="fw-bold text-danger text-nowrap"><?= $money(-$c->balance) ?></div>
-                                    <div class="small text-muted">Deuda</div>
+                                    <div class="small text-muted">Deuda actual</div>
+                                    <div class="small text-muted text-nowrap">Revolvente <?= $money($c->revolving ?? -$c->balance) ?></div>
+                                    <?php if (($c->zero_rate ?? 0) > 0): ?><div class="small text-muted text-nowrap">+ Tasa cero <?= $money($c->zero_rate) ?></div><?php endif; ?>
                                 <?php elseif ($c->balance > 0): ?>
                                     <div class="fw-bold text-success text-nowrap"><?= $money($c->balance) ?></div>
                                     <div class="small text-muted">Saldo a favor</div>

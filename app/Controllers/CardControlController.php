@@ -536,6 +536,9 @@ class CardControlController extends BaseController
             }
 
             $info->pending_installments = round($info->pending_installments, 2);
+            // Deuda actual = revolvente + tasa cero (por cargar). El revolvente incluye lo ya cargado y por pagar.
+            $info->zero_rate  = min($info->pending_installments, $info->debt);
+            $info->revolving  = round($info->debt - $info->zero_rate, 2);
             $totals['debt'] += $info->debt;
             $totals['due']  += $info->due_now;
             $totals['upcoming'] += $info->upcoming;

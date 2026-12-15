@@ -832,10 +832,13 @@ class BankMovementController extends BaseController
         )->get()->getRow();
 
         $debt = 0.0;
+        $zeroByCard = (new \App\Models\CardInstallmentModel())->pendingByCard($today);
         foreach ($credit as $c) {
-            if ($c->balance < 0) {
-                $debt += -$c->balance;
-            }
+            $owed = $c->balance < 0 ? -(float) $c->balance : 0.0;
+            // Deuda actual = revolvente + tasa cero (cuotas aún no cargadas)
+            $c->zero_rate = min((float) ($zeroByCard[(int) $c->id] ?? 0), $owed);
+            $c->revolving = round($owed - $c->zero_rate, 2);
+            $debt += $owed;
         }
 
         return [

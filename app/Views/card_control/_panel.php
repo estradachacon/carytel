@@ -104,6 +104,24 @@ $typeMap = [
                         <?php endif; ?>
                     </div>
 
+                    <?php if ($c->debt > 0): ?>
+                        <div class="row g-2 mt-2 small">
+                            <div class="col-6">
+                                <div class="border rounded p-2 h-100">
+                                    <div class="text-muted">Saldo revolvente</div>
+                                    <div class="fw-bold fs-6"><?= $money($c->revolving) ?></div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="border rounded p-2 h-100">
+                                    <div class="text-muted">Tasa cero por cargar</div>
+                                    <div class="fw-bold fs-6"><?= $money($c->zero_rate) ?></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="small text-muted mt-1">Deuda actual = revolvente <?= $money($c->revolving) ?> + tasa cero <?= $money($c->zero_rate) ?></div>
+                    <?php endif; ?>
+
                     <?php if ($c->limit !== null): ?>
                         <div class="progress my-2" style="height:8px" title="Usado <?= number_format($usedPct, 0) ?>%">
                             <div class="progress-bar <?= $usedPct >= 90 ? 'bg-danger' : ($usedPct >= 70 ? 'bg-warning' : 'bg-primary') ?>" style="width:<?= $usedPct ?>%"></div>
