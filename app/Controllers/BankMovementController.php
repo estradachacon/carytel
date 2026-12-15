@@ -67,6 +67,83 @@ class BankMovementController extends BaseController
         return view('bank_movements/_results', $this->resultsData($this->readFilters()));
     }
 
+    /** Exporta a Excel todo el historial que cumple los filtros (sin paginar). */
+    public function export()
+    {
+        $chk = requerirPermiso('ver_movimientos_bancarios');
+        if ($chk !== true) {
+            return $chk;
+        }
+
+        $f          = $this->readFilters();
+        $operations = $this->applyFilters($f)->findAll();
+        $this->hydrate($operations);
+        $this->attachBalances($operations, $f);
+
+        $sheet = ($ss = new \PhpOffice\PhpSpreadsheet\Spreadsheet())->getActiveSheet();
+        $sheet->setTitle('Movimientos');
+
+        $headers = ['#', 'Fecha', 'Tipo', 'Origen', 'Destino', 'Categoría', 'Descripción', 'Pasos', 'Ingreso', 'Gasto', 'Transferido', 'Comisión', 'Saldo'];
+        $sheet->fromArray($headers, null, 'A1');
+
+        $r = 2;
+        $sumIn = $sumOut = $sumTr = $sumFee = 0.0;
+        foreach ($operations as $op) {
+            $amount = (float) $op->total_amount;
+            $in     = $op->kind === 'ingreso' ? $amount : null;
+            $out    = $op->kind === 'gasto' ? $amount : null;
+            $tr     = in_array($op->kind, ['ingreso', 'gasto'], true) ? null : $amount;
+            $sumIn += (float) $in;
+            $sumOut += (float) $out;
+            $sumTr += (float) $tr;
+            $sumFee += (float) $op->fees;
+
+            $sheet->fromArray([
+                (int) $op->id,
+                \PhpOffice\PhpSpreadsheet\Shared\Date::PHPToExcel($op->operation_date),
+                ucfirst((string) $op->kind),
+                $op->origin,
+                $op->dest,
+                implode(', ', $op->cats),
+                (string) ($op->description ?? ''),
+                $op->steps,
+                $in, $out, $tr,
+                $op->fees > 0 ? (float) $op->fees : null,
+                $op->balance,
+            ], null, 'A' . $r);
+            $r++;
+        }
+
+        $last = $r - 1;
+        $sheet->setCellValue('G' . $r, 'TOTALES');
+        foreach (['I' => $sumIn, 'J' => $sumOut, 'K' => $sumTr, 'L' => $sumFee] as $col => $v) {
+            $sheet->setCellValue($col . $r, $v);
+        }
+
+        $sheet->getStyle('B2:B' . $last)->getNumberFormat()->setFormatCode('dd/mm/yyyy');
+        $sheet->getStyle('I2:M' . $r)->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle('A1:M1')->applyFromArray([
+            'font'      => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill'      => ['fillType' => 'solid', 'startColor' => ['rgb' => '1F4E78']],
+            'alignment' => ['horizontal' => 'center'],
+        ]);
+        $sheet->getStyle('A' . $r . ':M' . $r)->getFont()->setBold(true);
+        $sheet->getStyle('A1:M' . $r)->getBorders()->getAllBorders()->setBorderStyle('thin');
+        $sheet->setAutoFilter('A1:M' . max($last, 1));
+        $sheet->freezePane('A2');
+        foreach (range('A', 'M') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $period   = ($f['date_from'] ?: 'inicio') . '_' . ($f['date_to'] ?: 'hoy');
+        $filename = 'movimientos_bancarios_' . $period . '.xlsx';
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Cache-Control: max-age=0');
+        (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($ss))->save('php://output');
+        exit;
+    }
+
     /** Saldos, controles, intereses y metas (HTML parcial). */
     public function summary()
     {
@@ -530,12 +607,14 @@ class BankMovementController extends BaseController
             'date_from' => $isDate($from) ? $from : '',
             'date_to'   => $isDate($to) ? $to : '',
             'entity'    => preg_match('/^(account|card|fund):\d+$/', $get('entity')) ? $get('entity') : '',
+            'balance'   => preg_match('/^(account|card|fund):\d+$/', $get('balance')) ? $get('balance') : '',
             'kind'      => in_array($get('kind'), self::KINDS, true) ? $get('kind') : '',
-            'perPage'   => max(1, min(100, (int) ($this->request->getGet('perPage') ?? 10))),
+            'perPage'   => $this->request->getGet('perPage') === 'all' ? 100000 : max(1, min(500, (int) ($this->request->getGet('perPage') ?? 50))),
         ];
     }
 
-    private function resultsData(array $f): array
+    /** Aplica los filtros al modelo de operaciones (compartido por historial y exportación). */
+    private function applyFilters(array $f): BankOperationModel
     {
         $db      = \Config\Database::connect();
         $builder = $this->operationModel;
@@ -556,6 +635,14 @@ class BankMovementController extends BaseController
             $sub  = "SELECT operation_id FROM bank_movements WHERE from_{$cols} = {$id} OR to_{$cols} = {$id}";
             $builder->where("bank_operations.id IN ({$sub})", null, false);
         }
+        // "Saldo de": solo las operaciones que afectan a esa cuenta, tarjeta o control
+        if ($f['balance'] !== '') {
+            [$type, $id] = explode(':', $f['balance']);
+            $id   = (int) $id;
+            $cols = ['account' => 'account_id', 'card' => 'card_id', 'fund' => 'fund_id'][$type];
+            $sub  = "SELECT operation_id FROM bank_movements WHERE from_{$cols} = {$id} OR to_{$cols} = {$id}";
+            $builder->where("bank_operations.id IN ({$sub})", null, false);
+        }
         if ($f['q'] !== '') {
             $sub = $db->table('bank_movements')->select('operation_id')
                 ->groupStart()->like('category', $f['q'])->orLike('concept', $f['q'])->groupEnd()
@@ -569,11 +656,12 @@ class BankMovementController extends BaseController
             $builder->groupEnd();
         }
 
-        $builder->orderBy('operation_date', 'DESC')->orderBy('id', 'DESC');
+        return $builder->orderBy('operation_date', 'ASC')->orderBy('id', 'ASC');
+    }
 
-        $operations = $builder->paginate($f['perPage'], 'default', max(1, (int) $this->request->getGet('page')));
-        $pager      = $builder->pager;
-
+    /** Agrega tramos, recorrido, origen/destino y comisiones a las operaciones. */
+    private function hydrate(array $operations): void
+    {
         $legsByOp = [];
         if (!empty($operations)) {
             $ids  = array_map(fn ($o) => (int) $o->id, $operations);
@@ -592,7 +680,84 @@ class BankMovementController extends BaseController
             $main      = array_values(array_filter($op->legs, fn ($l) => !$l->is_fee));
             $op->route = $this->routeLabels($main);
             $op->fees  = array_sum(array_map(fn ($l) => $l->is_fee ? (float) $l->amount : 0, $op->legs));
+
+            $ends       = array_values(array_filter($op->route, fn ($r) => $r !== '|'));
+            $op->origin = $ends ? reset($ends) : '';
+            $op->dest   = $ends ? end($ends) : '';
+            $op->steps  = count($main);
+            $op->cats   = array_values(array_unique(array_filter(array_map(fn ($l) => $l->is_fee ? null : $l->category, $op->legs))));
         }
+    }
+
+    /** Expresión SQL del efecto de un tramo sobre lo filtrado (cuenta/tarjeta/control o todas las cuentas). */
+    private function effectSql(array $f): string
+    {
+        $target = $f['balance'] !== '' ? $f['balance'] : $f['entity'];
+        if ($target !== '') {
+            [$type, $id] = explode(':', $target);
+            $col = ['account' => 'account_id', 'card' => 'card_id', 'fund' => 'fund_id'][$type];
+            $id  = (int) $id;
+            return "(CASE WHEN m.to_{$col} = {$id} THEN m.amount ELSE 0 END - CASE WHEN m.from_{$col} = {$id} THEN m.amount ELSE 0 END)";
+        }
+        return '(CASE WHEN m.to_account_id IS NOT NULL THEN m.amount ELSE 0 END - CASE WHEN m.from_account_id IS NOT NULL THEN m.amount ELSE 0 END)';
+    }
+
+    /**
+     * Saldo acumulado después de cada operación (orden fecha, id), sin importar búsqueda/tipo/fechas:
+     * saldo real de las cuentas, o de la cuenta/tarjeta/control filtrado.
+     */
+    private function attachBalances(array $operations, array $f): void
+    {
+        if (empty($operations)) {
+            return;
+        }
+        $db    = \Config\Database::connect();
+        $expr  = $this->effectSql($f);
+        $first = reset($operations);
+        $last  = end($operations);
+
+        $opening = (float) ($db->query(
+            "SELECT COALESCE(SUM({$expr}), 0) AS s FROM bank_movements m
+             JOIN bank_operations o ON o.id = m.operation_id
+             WHERE o.operation_date < ? OR (o.operation_date = ? AND o.id < ?)",
+            [$first->operation_date, $first->operation_date, $first->id]
+        )->getRow()->s ?? 0);
+
+        $rows = $db->query(
+            "SELECT o.id, SUM({$expr}) AS net FROM bank_movements m
+             JOIN bank_operations o ON o.id = m.operation_id
+             WHERE (o.operation_date > ? OR (o.operation_date = ? AND o.id >= ?))
+               AND (o.operation_date < ? OR (o.operation_date = ? AND o.id <= ?))
+             GROUP BY o.id, o.operation_date ORDER BY o.operation_date, o.id",
+            [$first->operation_date, $first->operation_date, $first->id, $last->operation_date, $last->operation_date, $last->id]
+        )->getResult();
+
+        $running = $opening;
+        $after   = [];
+        foreach ($rows as $r) {
+            $running        += (float) $r->net;
+            $after[$r->id]   = round($running, 2);
+        }
+        foreach ($operations as $op) {
+            $op->balance = $after[$op->id] ?? null;
+        }
+    }
+
+    private function resultsData(array $f): array
+    {
+        $builder    = $this->applyFilters($f);
+        // Sin página (o "last"): la más reciente, que con orden ascendente es la última
+        $pageParam = $this->request->getGet('page');
+        if ($pageParam === null || $pageParam === '' || $pageParam === 'last') {
+            $totalRows = $builder->countAllResults(false);
+            $page      = max(1, (int) ceil($totalRows / $f['perPage']));
+        } else {
+            $page = max(1, (int) $pageParam);
+        }
+        $operations = $builder->paginate($f['perPage'], 'default', $page);
+        $pager      = $builder->pager;
+        $this->hydrate($operations);
+        $this->attachBalances($operations, $f);
 
         return [
             'operations' => $operations,

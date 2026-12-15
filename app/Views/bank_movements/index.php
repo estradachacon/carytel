@@ -128,15 +128,7 @@
                             <option value="reparto">Reparto</option>
                         </select>
                     </div>
-                    <div class="col-6 col-md-1">
-                        <label class="form-label small mb-1" for="perPageSelect">Mostrar</label>
-                        <select id="perPageSelect" class="form-select form-select-sm">
-                            <?php foreach ([10, 20, 50, 100] as $n): ?>
-                                <option value="<?= $n ?>" <?= $filters['perPage'] == $n ? 'selected' : '' ?>><?= $n ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="col-md-1">
+                    <div class="col-md-2">
                         <button class="btn btn-sm btn-outline-secondary w-100" id="fClear" title="Mes actual, sin filtros"><i class="fa fa-times"></i> Limpiar</button>
                     </div>
                 </div>
@@ -148,6 +140,34 @@
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                     <h5 class="mb-0">Historial</h5>
                     <div class="d-flex flex-wrap align-items-center gap-2">
+                        <div class="d-flex align-items-center gap-1">
+                            <label class="small text-muted mb-0" for="perPageSelect">Mostrar</label>
+                            <select id="perPageSelect" class="form-select form-select-sm" style="width:auto">
+                                <?php foreach ([50 => '50', 100 => '100', 500 => '500', 100000 => 'Todos'] as $n => $lbl): ?>
+                                    <option value="<?= $n === 100000 ? 'all' : $n ?>" <?= $filters['perPage'] == $n ? 'selected' : '' ?>><?= $lbl ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="d-flex align-items-center gap-1">
+                            <label class="small text-muted mb-0" for="fBalance">Saldo de</label>
+                            <select id="fBalance" class="form-select form-select-sm" style="width:auto;max-width:230px" title="Muestra solo los movimientos que afectan a esta cuenta o control, con su saldo">
+                                <option value="">Igual al filtro / todas las cuentas</option>
+                                <?php foreach (['accounts' => 'Cuentas', 'credit' => 'Tarjetas de crédito'] as $g => $gLabel): ?>
+                                    <?php if (!empty($entities[$g])): ?>
+                                        <optgroup label="<?= $gLabel ?>">
+                                            <?php foreach ($entities[$g] as $o): ?>
+                                                <option value="<?= esc($o['value']) ?>" <?= $filters['balance'] === $o['value'] ? 'selected' : '' ?>><?= esc($o['label']) ?></option>
+                                                <?php foreach ($o['funds'] ?? [] as $fu): ?>
+                                                    <option value="fund:<?= (int) $fu['id'] ?>" <?= $filters['balance'] === 'fund:' . $fu['id'] ? 'selected' : '' ?>>&nbsp;&nbsp;↳ <?= esc($fu['name']) ?></option>
+                                                <?php endforeach; ?>
+                                            <?php endforeach; ?>
+                                        </optgroup>
+                                    <?php endif; ?>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <a href="#" id="fRefresh" class="btn btn-sm btn-outline-primary" title="Volver a consultar y recalcular"><i class="fa-solid fa-rotate"></i> Actualizar</a>
+                        <a href="#" id="fExport" class="btn btn-sm btn-success"><i class="fa-solid fa-file-excel"></i> Exportar Excel</a>
                         <div class="btn-group btn-group-sm" role="group" aria-label="Mes">
                             <button type="button" class="btn btn-outline-secondary" id="pPrev" title="Mes anterior"><i class="fa-solid fa-chevron-left"></i></button>
                             <button type="button" class="btn btn-outline-secondary" id="pLabel" style="min-width:140px" title="Volver al mes actual"></button>
@@ -415,6 +435,7 @@
 document.addEventListener('DOMContentLoaded', function () {
     const urls = {
         search:   '<?= base_url('bank-movements/searchAjax') ?>',
+        export:   '<?= base_url('bank-movements/export') ?>',
         summary:  '<?= base_url('bank-movements/summary') ?>',
         entities: '<?= base_url('bank-movements/entities') ?>',
         create:   '<?= base_url('bank-movements/create') ?>',
@@ -437,6 +458,7 @@ document.addEventListener('DOMContentLoaded', function () {
         entity: document.getElementById('fEntity'),
         kind: document.getElementById('fKind'),
         perPage: document.getElementById('perPageSelect'),
+        balance: document.getElementById('fBalance'),
     };
     const tableContainer   = document.getElementById('table-container');
     const summaryContainer = document.getElementById('summary-container');
@@ -458,16 +480,17 @@ document.addEventListener('DOMContentLoaded', function () {
             date_to: f.to.value,
             entity: f.entity.value,
             kind: f.kind.value,
+            balance: f.balance.value,
             perPage: f.perPage.value,
-            page: page || 1,
+            page: page || 'last',
         });
     }
 
     // ---------------- Historial y saldos ----------------
-    function loadResults(page = 1) {
+    function loadResults(page = 'last') {
         currentPage = page;
         spinner.style.display = 'inline-block';
-        fetch(urls.search + '?' + filterParams(page), { headers: headers() })
+        fetch(urls.search + '?' + filterParams(page) + '&_=' + Date.now(), { headers: headers(), cache: 'no-store' })
             .then(r => r.text())
             .then(html => { tableContainer.innerHTML = html; bindResults(); })
             .catch(() => { tableContainer.innerHTML = '<div class="alert alert-danger">Error al cargar los movimientos.</div>'; })
@@ -475,7 +498,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function loadSummary() {
-        fetch(urls.summary + '?' + filterParams(1), { headers: headers() })
+        fetch(urls.summary + '?' + filterParams(1) + '&_=' + Date.now(), { headers: headers(), cache: 'no-store' })
             .then(r => r.text())
             .then(html => { summaryContainer.innerHTML = html; bindSummary(); });
     }
@@ -486,7 +509,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (f.from.value && d < f.from.value) f.from.value = d;
         if (f.to.value && d > f.to.value) f.to.value = d;
     }
-    function reloadAll(page) { loadResults(page || 1); loadSummary(); }
+    function reloadAll(page) { loadResults(page || 'last'); loadSummary(); }
 
     function bindResults() {
         tableContainer.querySelectorAll('#pagination-links a').forEach(a => {
@@ -495,6 +518,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 loadResults(new URL(a.href).searchParams.get('page') || 1);
             });
         });
+        const wrap = tableContainer.querySelector('.bm-sheet-wrap'); if (wrap) wrap.scrollTop = wrap.scrollHeight;
+        tableContainer.querySelectorAll('td.t').forEach(td => { td.onclick = () => td.classList.toggle('open'); });
         tableContainer.querySelectorAll('.toggle-legs').forEach(btn => {
             btn.onclick = () => document.querySelector(btn.dataset.target)?.classList.toggle('d-none');
         });
@@ -512,7 +537,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 e.preventDefault();
                 f.entity.value = (f.entity.value === a.dataset.entity) ? '' : a.dataset.entity;
                 markActiveEntity();
-                loadResults(1);
+                loadResults('last');
             };
         });
         markActiveEntity();
@@ -544,14 +569,36 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    document.getElementById('fExport').addEventListener('click', e => {
+        e.preventDefault();
+        window.location.href = urls.export + '?' + filterParams(1);
+    });
+
+    // F8 (PC): abre el registro rápido de movimientos
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'F8' || e.ctrlKey || e.altKey || e.metaKey) return;
+        const btn = document.querySelector('.bm-open[data-mode="gasto"]');
+        if (!btn || document.querySelector('.modal.show')) return;
+        e.preventDefault();
+        btn.click();
+    });
+
     let searchTimer;
-    f.q.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => loadResults(1), 300); });
-    [f.entity, f.kind, f.perPage].forEach(el => el.addEventListener('change', () => { markActiveEntity(); loadResults(1); }));
-    [f.from, f.to].forEach(el => el.addEventListener('change', () => reloadAll(1)));
+    f.q.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => loadResults('last'), 300); });
+    [f.entity, f.kind, f.perPage, f.balance].forEach(el => el.addEventListener('change', () => { markActiveEntity(); loadResults('last'); }));
+    [f.from, f.to].forEach(el => el.addEventListener('change', () => reloadAll('last')));
+    // Volver a presionar un filtro (aunque quede igual) reconsulta todo: al soltar el foco sin haber cambiado el valor
+    [f.entity, f.kind, f.perPage, f.balance, f.from, f.to].forEach(el => {
+        let touched = false, changed = false;
+        el.addEventListener('mousedown', () => { touched = true; changed = false; });
+        el.addEventListener('change', () => { changed = true; });
+        el.addEventListener('blur', () => { if (touched && !changed) reloadAll('last'); touched = false; });
+    });
+    document.getElementById('fRefresh').addEventListener('click', e => { e.preventDefault(); reloadAll(currentPage); });
     document.getElementById('fClear').addEventListener('click', () => {
-        f.q.value = ''; f.entity.value = ''; f.kind.value = '';
+        f.q.value = ''; f.entity.value = ''; f.kind.value = ''; f.balance.value = '';
         f.from.value = defaultFrom; f.to.value = defaultTo;
-        reloadAll(1);
+        reloadAll('last');
     });
 
     bindResults();
@@ -1222,7 +1269,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (mode !== 'gasto') remember('to_' + mode, el.to.value);
             Swal.fire({ toast: true, position: 'top', icon: 'success', title: 'Guardado', timer: 1400, showConfirmButton: false });
             revealDate(el.date.value || todayStr());
-            reloadAll(1);
+            reloadAll('last');
             if (again) {
                 // Se conserva tipo, cuenta y fecha: solo se limpia lo que cambia entre registros
                 el.amount.value = '';
@@ -1443,7 +1490,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 repartoModal.hide();
                 Swal.fire({ icon: 'success', title: 'Reparto guardado', timer: 1500, showConfirmButton: false });
                 revealDate(document.getElementById('rpDate').value);
-                reloadAll(1);
+                reloadAll('last');
                 reloadEntities();
             } else {
                 Swal.fire({ icon: 'error', title: 'No se guardó', text: data.message || 'Revisa los datos.' });
@@ -1470,7 +1517,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function setRange(from, to) {
         f.from.value = from; f.to.value = to;
         updatePeriodLabel();
-        reloadAll(1);
+        reloadAll('last');
     }
     function monthRange(base, delta) {
         const d = new Date(base.getFullYear(), base.getMonth() + delta, 1);
