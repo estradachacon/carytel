@@ -76,7 +76,7 @@ $typeMap = [
         ?>
         <div class="col-xl-6">
             <div class="card shadow-sm h-100 text-start">
-                <div class="card-header bg-white d-flex justify-content-between align-items-center gap-2">
+                <div class="card-header bg-white d-flex justify-content-between gap-2">
                     <div class="min-w-0">
                         <strong><?= esc(ucwords($c->name)) ?></strong>
                         <?php if ($c->last4): ?><span class="text-muted small">··<?= esc($c->last4) ?></span><?php endif; ?>
@@ -179,7 +179,7 @@ $typeMap = [
                     <?php endif; ?>
                     <ul class="list-group list-group-flush">
                         <?php foreach ($c->recent as $r): [$tc, $ti, $tl] = $typeMap[$r->type]; ?>
-                            <li class="list-group-item px-0 text-start d-flex justify-content-between align-items-center gap-2">
+                            <li class="list-group-item px-0 text-start d-flex justify-content-between gap-2">
                                 <div class="min-w-0">
                                     <i class="fa-solid <?= $ti ?> <?= $tc ?> me-1"></i>
                                     <span class="fw-semibold"><?= esc($r->text ?: $tl) ?></span>

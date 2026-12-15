@@ -311,6 +311,12 @@ class BankMovementController extends BaseController
             $mainLegs
         ))) === 1;
 
+        // Un pago/transferencia que sale de varios controles de una misma cuenta hacia un mismo destino
+        $splitFromFunds = count($mainLegs) > 1 && count($kinds) === 1
+            && count(array_unique(array_map(fn ($l) => ($l['from_account_id'] ?? 0) . '|' . ($l['from_card_id'] ?? 0), $mainLegs))) === 1
+            && count(array_unique(array_map(fn ($l) => ($l['to_account_id'] ?? 0) . '|' . ($l['to_card_id'] ?? 0) . '|' . ($l['to_fund_id'] ?? 0), $mainLegs))) === 1;
+        $sameFrom = $sameFrom || $splitFromFunds;
+
         if (count($mainLegs) === 1) {
             $kind = $kinds[0];
         } elseif ($kinds === ['reparto']) {
@@ -844,12 +850,12 @@ class BankMovementController extends BaseController
     /** Recorrido legible: [origen, intermedio..., destino]; "|" marca un salto. */
     private function routeLabels(array $legs): array
     {
-        // Gasto repartido: varios controles de origen que terminan en gasto -> "origen 1 + origen 2 → Gasto"
+        // Pago o gasto repartido: varios controles de origen hacia un mismo destino -> "origen 1 + origen 2 → destino"
         if (count($legs) > 1) {
-            $tos = array_unique(array_map(fn ($l) => $this->sideLabel($l, 'to'), $legs));
-            if (count($tos) === 1 && reset($tos) === 'Gasto') {
-                $froms = array_unique(array_map(fn ($l) => $this->sideLabel($l, 'from'), $legs));
-                return [implode(' + ', $froms), 'Gasto'];
+            $tos   = array_unique(array_map(fn ($l) => $this->sideLabel($l, 'to'), $legs));
+            $froms = array_unique(array_map(fn ($l) => $this->sideLabel($l, 'from'), $legs));
+            if (count($tos) === 1 && count($froms) === count($legs)) {
+                return [implode(' + ', $froms), reset($tos)];
             }
         }
 

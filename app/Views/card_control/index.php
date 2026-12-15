@@ -19,7 +19,7 @@
 <div class="row">
     <div class="col-md-12">
         <div class="card shadow-sm">
-            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="card-header d-flex flex-wrap justify-content-between gap-2">
                 <h4 class="header-title mb-0">CONTROL DE TARJETAS</h4>
                 <div class="d-flex gap-2">
                     <a href="<?= base_url('bank-movements') ?>" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-list me-1"></i> Registros bancarios</a>
@@ -118,8 +118,21 @@
                 <label class="form-label small text-muted mb-1">Pagar con dinero de</label>
                 <select id="payAccount" class="form-select mb-2"></select>
                 <div id="payFundWrap" class="d-none mb-2">
-                    <label class="form-label small text-muted mb-1">Control de esa cuenta</label>
-                    <select id="payFund" class="form-select"></select>
+                    <div id="payFundOne">
+                        <label class="form-label small text-muted mb-1">Control de esa cuenta</label>
+                        <select id="payFund" class="form-select"></select>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill mt-2" id="paySplitBtn"><i class="fa-solid fa-shuffle me-1"></i> Repartir entre controles</button>
+                    </div>
+                    <div class="cc-plan-box d-none" id="paySplit">
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="small fw-semibold"><i class="fa-solid fa-shuffle me-1"></i>Pagar con varios controles</span>
+                            <button type="button" class="btn btn-sm btn-link text-decoration-none p-0" id="paySplitClose">Quitar reparto</button>
+                        </div>
+                        <div id="paySplitRows"></div>
+                        <div class="d-flex justify-content-between small pt-2 border-top">
+                            <span>Sin asignar (lo que sobre)</span><strong id="paySplitRest">$0.00</strong>
+                        </div>
+                    </div>
                 </div>
                 <div class="small text-muted mb-3" id="payAvail"></div>
 
@@ -137,6 +150,7 @@
             </div>
             <div class="modal-footer border-0">
                 <button type="button" class="btn btn-success btn-lg w-100" id="paySave">Registrar pago</button>
+                <button type="button" class="btn btn-link btn-sm text-decoration-none w-100" id="paySaveAgain">Guardar y registrar otro</button>
             </div>
         </div>
     </div>
@@ -325,13 +339,73 @@ document.addEventListener('DOMContentLoaded', function () {
         if (fid) { const f = acc.funds.find(x => String(x.id) === fid); return f ? { label: 'Saldo del control', value: f.balance } : null; }
         return { label: 'Sin asignar', value: acc.unassigned };
     }
+    let paySplitOn = false;
+    const payAcc = () => sources.find(a => String(a.id) === $('payAccount').value);
+
+    // Montos escritos por control; el resto sale de "Sin asignar"
+    function payParts() {
+        const parts = [];
+        $('paySplitRows').querySelectorAll('.ps-amount').forEach(i => {
+            const v = Math.round(num(i.value) * 100) / 100;
+            if (v > 0) parts.push({ fund_id: i.dataset.fund, name: i.dataset.name, balance: num(i.dataset.balance), amount: v });
+        });
+        return parts;
+    }
+    function payRest() {
+        return Math.round((num($('payAmount').value) - payParts().reduce((a, p) => a + p.amount, 0)) * 100) / 100;
+    }
+    // Todo lo que saldrá, por control (incluye "Sin asignar" con lo que sobre)
+    function payOutflows() {
+        if (!paySplitOn) return null;
+        const list = payParts();
+        const rest = payRest();
+        const acc = payAcc();
+        if (rest > 0.004 && acc) list.push({ fund_id: '', name: 'Sin asignar', balance: acc.unassigned, amount: rest });
+        return list;
+    }
+
     function renderPayAvail() {
+        const box = $('payAvail');
+        if (paySplitOn) {
+            const rest = payRest();
+            $('paySplitRest').textContent = money(Math.max(rest, 0));
+            $('paySplitRest').classList.toggle('text-danger', rest < -0.004);
+            const short = (payOutflows() || []).filter(o => o.amount - o.balance > 0.005);
+            box.innerHTML = rest < -0.004
+                ? '<span class="text-danger">El reparto supera el monto del pago en ' + money(-rest) + '.</span>'
+                : short.map(o => '<div class="text-danger">' + esc(o.name) + ': saldo ' + money(o.balance) + ', salen ' + money(o.amount) + '</div>').join('');
+            return;
+        }
         const b = payBalance();
-        $('payAvail').innerHTML = b ? b.label + ': <strong class="' + (b.value < num($('payAmount').value) ? 'text-danger' : '') + '">' + money(b.value) + '</strong>' : '';
+        box.innerHTML = b ? b.label + ': <strong class="' + (b.value < num($('payAmount').value) ? 'text-danger' : '') + '">' + money(b.value) + '</strong>' : '';
+    }
+    function renderPaySplitRows() {
+        const acc = payAcc();
+        const keep = {};
+        $('paySplitRows').querySelectorAll('.ps-amount').forEach(i => { keep[i.dataset.fund] = i.value; });
+        $('paySplitRows').innerHTML = (acc ? acc.funds : []).map(f =>
+            '<div class="d-flex gap-2 mb-2">' +
+                '<div class="flex-grow-1 text-truncate pt-2"><i class="fa-solid fa-folder text-warning me-1"></i>' + esc(f.name) +
+                ' <span class="small text-muted">(' + money(f.balance) + ')</span></div>' +
+                '<div class="input-group" style="width:150px"><span class="input-group-text">$</span>' +
+                '<input type="text" inputmode="decimal" class="form-control ps-amount" placeholder="0.00" data-fund="' + f.id + '" data-name="' + esc(f.name) + '" data-balance="' + f.balance + '"></div>' +
+            '</div>').join('');
+        // Como propiedad (no atributo) para que no revivan montos viejos
+        $('paySplitRows').querySelectorAll('.ps-amount').forEach(i => { i.value = keep[i.dataset.fund] || ''; });
+    }
+    function setPaySplit(on) {
+        paySplitOn = on;
+        $('paySplit').classList.toggle('d-none', !on);
+        $('payFundOne').classList.toggle('d-none', on);
+        if (on) renderPaySplitRows();
+        renderPayAvail();
     }
     function renderPayFunds() {
-        const acc = sources.find(a => String(a.id) === $('payAccount').value);
+        const acc = payAcc();
         const wrap = $('payFundWrap');
+        paySplitOn = false;
+        $('paySplit').classList.add('d-none');
+        $('payFundOne').classList.remove('d-none');
         if (!acc || !acc.funds.length) { wrap.classList.add('d-none'); $('payFund').innerHTML = ''; }
         else {
             $('payFund').innerHTML = '<option value="">Sin asignar (' + money(acc.unassigned) + ')</option>' +
@@ -347,10 +421,17 @@ document.addEventListener('DOMContentLoaded', function () {
         $('payDebtBtn').textContent = 'Toda la deuda ' + money(c ? c.debt : 0);
         $('payDebtBtn').dataset.v = c ? c.debt : 0;
     }
+    function payAccountOptions() {
+        return '<option value="">Seleccionar cuenta…</option>' + sources.map(a => '<option value="' + a.id + '">' + esc(a.label) + ' · ' + money(a.balance) + '</option>').join('');
+    }
     function openPay(cardId) {
         $('payCard').innerHTML = cardOptions(cardId);
-        $('payAccount').innerHTML = '<option value="">Seleccionar cuenta…</option>' + sources.map(a => '<option value="' + a.id + '">' + esc(a.label) + ' · ' + money(a.balance) + '</option>').join('');
+        $('payAccount').innerHTML = payAccountOptions();
         $('payFundWrap').classList.add('d-none');
+        paySplitOn = false;
+        $('paySplit').classList.add('d-none');
+        $('payFundOne').classList.remove('d-none');
+        $('paySplitRows').innerHTML = '';
         $('payDate').value = today(); $('payConcept').value = '';
         const c = cards.find(x => String(x.id) === String(cardId));
         $('payAmount').value = c && c.due > 0 ? c.due.toFixed(2) : '';
@@ -367,30 +448,77 @@ document.addEventListener('DOMContentLoaded', function () {
     $('payAccount').addEventListener('change', renderPayFunds);
     $('payFund').addEventListener('change', renderPayAvail);
     $('payAmount').addEventListener('input', renderPayAvail);
+    $('paySplitBtn').addEventListener('click', () => setPaySplit(true));
+    $('paySplitClose').addEventListener('click', () => setPaySplit(false));
+    $('paySplitRows').addEventListener('input', e => {
+        if (e.target.classList.contains('ps-amount')) {
+            let v = e.target.value.replace(/[^\d.]/g, '');
+            const p = v.split('.');
+            if (p.length > 2) v = p[0] + '.' + p.slice(1).join('');
+            if (p[1] !== undefined) v = p[0] + '.' + p[1].slice(0, 2);
+            if (v !== e.target.value) e.target.value = v;
+        }
+        renderPayAvail();
+    });
 
-    $('paySave').addEventListener('click', () => {
+    function submitPay(again) {
         const amount = num($('payAmount').value);
         if (amount <= 0) { showErr('payError', 'Escribe el monto del pago.'); return; }
         if (!$('payAccount').value) { showErr('payError', 'Elige la cuenta desde la que pagas.'); return; }
-        const send = () => {
-            const btn = $('paySave'); btn.disabled = true;
-            post(urls.payment, {
-                card_id: $('payCard').value, account_id: $('payAccount').value, fund_id: $('payFund').value,
-                operation_date: $('payDate').value || today(), amount, concept: $('payConcept').value.trim(),
-            }).then(({ ok, data }) => {
-                if (!(ok && data.status === 'success')) { showErr('payError', data.message || 'No se pudo guardar.'); return; }
-                payModal.hide(); toast(data.message); refresh();
-            }).catch(() => showErr('payError', 'Error de conexión.')).finally(() => { btn.disabled = false; });
+        showErr('payError', '');
+
+        const flows = payOutflows();
+        if (paySplitOn) {
+            if (payRest() < -0.004) { showErr('payError', 'El reparto supera el monto del pago.'); return; }
+            if (!payParts().length) { showErr('payError', 'Escribe cuánto sale de cada control o quita el reparto.'); return; }
+        }
+        const body = {
+            card_id: $('payCard').value, account_id: $('payAccount').value,
+            operation_date: $('payDate').value || today(), amount, concept: $('payConcept').value.trim(),
         };
-        const b = payBalance();
-        if (b && amount - b.value > 0.005) {
+        if (paySplitOn) body.parts = flows.map(o => ({ fund_id: o.fund_id, amount: o.amount }));
+        else body.fund_id = $('payFund').value;
+
+        const send = () => {
+            const btns = [$('paySave'), $('paySaveAgain')];
+            btns.forEach(b => b.disabled = true);
+            const keepAcc = $('payAccount').value, keepCard = $('payCard').value, keepDate = $('payDate').value;
+            post(urls.payment, body).then(({ ok, data }) => {
+                if (!(ok && data.status === 'success')) { showErr('payError', data.message || 'No se pudo guardar.'); return; }
+                toast(data.message);
+                if (!again) { payModal.hide(); refresh(); return; }
+                // Registrar otro: se conservan tarjeta, cuenta y fecha; se limpia lo que cambia entre pagos
+                refresh().then(() => {
+                    $('payCard').innerHTML = cardOptions(keepCard);
+                    $('payAccount').innerHTML = payAccountOptions();
+                    $('payAccount').value = keepAcc;
+                    $('payDate').value = keepDate;
+                    $('payConcept').value = '';
+                    $('payAmount').value = '';
+                    renderPayFunds();
+                    setPayDefaults();
+                    renderPayAvail();
+                    $('payAmount').focus();
+                });
+            }).catch(() => showErr('payError', 'Error de conexión.')).finally(() => { btns.forEach(b => b.disabled = false); });
+        };
+
+        const short = flows ? flows.filter(o => o.amount - o.balance > 0.005) : [];
+        const b = flows ? null : payBalance();
+        const lack = flows ? short.length > 0 : (b && amount - b.value > 0.005);
+        if (lack) {
+            const detail = flows
+                ? short.map(o => o.name + ' tiene ' + money(o.balance) + ' y salen ' + money(o.amount)).join('; ')
+                : b.label + ' es ' + money(b.value) + ' y vas a pagar ' + money(amount);
             Swal.fire({
                 icon: 'warning', title: 'Saldo insuficiente',
-                text: b.label + ' es ' + money(b.value) + ' y vas a pagar ' + money(amount) + '. ¿Registrarlo de todas formas?',
+                text: detail + '. ¿Registrarlo de todas formas?',
                 showCancelButton: true, confirmButtonText: 'Sí, registrar', cancelButtonText: 'Revisar'
             }).then(r => { if (r.isConfirmed) send(); });
         } else { send(); }
-    });
+    }
+    $('paySave').addEventListener('click', () => submitPay(false));
+    $('paySaveAgain').addEventListener('click', () => submitPay(true));
 
     // ---------- Corte y pago ----------
     const setModal = new bootstrap.Modal($('setModal'));

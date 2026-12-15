@@ -189,14 +189,47 @@ class CardControlController extends BaseController
             return $this->fail('Selecciona la cuenta desde la que pagas.');
         }
 
-        $fundId = null;
-        $raw    = $p['fund_id'] ?? '';
-        if ($raw !== '' && $raw !== null && $raw !== '0' && $raw !== 0) {
-            $fund = ctype_digit((string) $raw) ? (new AccountFundModel())->find((int) $raw) : null;
+        // De dónde sale: un solo control (fund_id) o varios (parts = [{fund_id, amount}, ...]) de la misma cuenta
+        $fundModel = new AccountFundModel();
+        $checkFund = function ($raw) use ($fundModel, $account) {
+            if ($raw === '' || $raw === null || $raw === '0' || $raw === 0) {
+                return null;
+            }
+            $fund = ctype_digit((string) $raw) ? $fundModel->find((int) $raw) : null;
             if (!$fund || (int) $fund->bank_account_id !== (int) $account->id || (int) $fund->is_active !== 1) {
+                return false;
+            }
+            return (int) $fund->id;
+        };
+
+        $parts = [];
+        if (!empty($p['parts']) && is_array($p['parts'])) {
+            $sum = 0.0;
+            foreach ($p['parts'] as $part) {
+                $v = $this->money($part['amount'] ?? 0);
+                if ($v <= 0) {
+                    continue;
+                }
+                $fid = $checkFund($part['fund_id'] ?? '');
+                if ($fid === false) {
+                    return $this->fail('Un control del reparto no pertenece a esa cuenta.');
+                }
+                $key = (string) ($fid ?? 0);
+                $parts[$key] = [$fid, round(($parts[$key][1] ?? 0) + $v, 2)];
+                $sum += $v;
+            }
+            if (!$parts) {
+                return $this->fail('Indica cuánto sale de cada control.');
+            }
+            if (abs(round($sum, 2) - $amount) > 0.005) {
+                return $this->fail('El reparto (' . number_format($sum, 2) . ') no coincide con el monto del pago (' . number_format($amount, 2) . ').');
+            }
+        } else {
+            $fid = $checkFund($p['fund_id'] ?? '');
+            if ($fid === false) {
                 return $this->fail('El control elegido no pertenece a esa cuenta.');
             }
-            $fundId = (int) $fund->id;
+            $parts[] = [$fid, $amount];
         }
 
         $concept = mb_substr(trim((string) ($p['concept'] ?? '')), 0, 255);
@@ -210,18 +243,21 @@ class CardControlController extends BaseController
             'total_amount'   => $amount,
             'user_id'        => session()->get('user_id'),
         ]);
-        $this->movements->insert([
-            'operation_id'    => $opId,
-            'step'            => 1,
-            'movement_date'   => $date,
-            'from_account_id' => $account->id,
-            'from_fund_id'    => $fundId,
-            'to_card_id'      => $card->id,
-            'amount'          => $amount,
-            'category'        => 'Pago de tarjeta',
-            'concept'         => $concept !== '' ? $concept : null,
-            'is_fee'          => 0,
-        ]);
+        $step = 0;
+        foreach ($parts as [$fid, $v]) {
+            $this->movements->insert([
+                'operation_id'    => $opId,
+                'step'            => ++$step,
+                'movement_date'   => $date,
+                'from_account_id' => $account->id,
+                'from_fund_id'    => $fid,
+                'to_card_id'      => $card->id,
+                'amount'          => $v,
+                'category'        => 'Pago de tarjeta',
+                'concept'         => $concept !== '' ? $concept : null,
+                'is_fee'          => 0,
+            ]);
+        }
 
         $db->transComplete();
         if ($db->transStatus() === false) {
@@ -231,7 +267,7 @@ class CardControlController extends BaseController
         registrar_bitacora(
             'Pago de tarjeta registrado',
             'Control de tarjetas',
-            "Operación #{$opId}: pago de $" . number_format($amount, 2) . " a {$card->card_name} desde la cuenta #{$account->id}.",
+            "Operación #{$opId}: pago de $" . number_format($amount, 2) . " a {$card->card_name} desde la cuenta #{$account->id}" . (count($parts) > 1 ? ' repartido entre ' . count($parts) . ' controles.' : '.'),
             session()->get('user_id')
         );
 
