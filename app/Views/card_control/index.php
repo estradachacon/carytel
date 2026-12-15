@@ -89,6 +89,7 @@
             </div>
             <div class="modal-footer border-0">
                 <button type="button" class="btn btn-danger btn-lg w-100" id="buySave">Guardar gasto</button>
+                <button type="button" class="btn btn-link btn-sm text-decoration-none w-100" id="buySaveAgain">Guardar y registrar otro</button>
             </div>
         </div>
     </div>
@@ -310,7 +311,7 @@ document.addEventListener('DOMContentLoaded', function () {
     ['buyPlanOn', 'buyCard', 'buyDate', 'buyPaid'].forEach(id => $(id).addEventListener('change', updatePreview));
     $('buyAmount').addEventListener('input', updatePreview);
 
-    $('buySave').addEventListener('click', () => {
+    function submitBuy(again) {
         const amount = num($('buyAmount').value);
         if (amount <= 0) { showErr('buyError', 'Escribe el monto del gasto.'); return; }
         const body = {
@@ -322,12 +323,28 @@ document.addEventListener('DOMContentLoaded', function () {
             if (n < 2) { showErr('buyError', 'Indica en cuántas cuotas se paga (mínimo 2).'); return; }
             body.plan = { installments: n, paid_before: parseInt($('buyPaid').value, 10) || 0 };
         }
-        const btn = $('buySave'); btn.disabled = true;
+        showErr('buyError', '');
+        const btns = [$('buySave'), $('buySaveAgain')];
+        btns.forEach(b => b.disabled = true);
+        const keepCard = $('buyCard').value, keepDate = $('buyDate').value;
         post(urls.purchase, body).then(({ ok, data }) => {
             if (!(ok && data.status === 'success')) { showErr('buyError', data.message || 'No se pudo guardar.'); return; }
-            buyModal.hide(); toast(data.message); refresh();
-        }).catch(() => showErr('buyError', 'Error de conexión.')).finally(() => { btn.disabled = false; });
-    });
+            toast(data.message);
+            if (!again) { buyModal.hide(); refresh(); return; }
+            // Registrar otro: se conservan tarjeta y fecha; se limpia lo que cambia entre gastos
+            refresh().then(() => {
+                $('buyCard').innerHTML = cardOptions(keepCard);
+                $('buyDate').value = keepDate;
+                $('buyAmount').value = ''; $('buyCat').value = ''; $('buyConcept').value = '';
+                $('buyPlanOn').checked = false; $('buyN').value = ''; $('buyPaid').value = 0;
+                document.querySelectorAll('#buyChips .cc-chip, #buyNChips .cc-chip').forEach(c => c.classList.remove('active'));
+                updatePreview();
+                $('buyAmount').focus();
+            });
+        }).catch(() => showErr('buyError', 'Error de conexión.')).finally(() => { btns.forEach(b => b.disabled = false); });
+    }
+    $('buySave').addEventListener('click', () => submitBuy(false));
+    $('buySaveAgain').addEventListener('click', () => submitBuy(true));
 
     // ---------- Pago ----------
     const payModal = new bootstrap.Modal($('payModal'));
