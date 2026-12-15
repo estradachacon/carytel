@@ -83,7 +83,19 @@
                         <input type="number" id="buyPaid" class="form-control" min="0" value="0">
                         <div class="form-text">Usa la fecha original de la compra. Solo se registrará lo que todavía debes.</div>
                     </details>
-                    <div class="small" id="buyPreview"></div>
+                    <div class="small mb-2" id="buyPreview"></div>
+                    <div id="buyCuotasWrap" class="d-none">
+                        <div class="d-flex justify-content-between flex-wrap gap-1 mb-1">
+                            <span class="form-label small text-muted mb-0">Monto de cada cuota (puedes ajustarlas)</span>
+                            <span class="small">
+                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="buyCuotasRep">Repetir la 1.ª</button> ·
+                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="buyCuotasUp">Redondear arriba</button> ·
+                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="buyCuotasEq">Iguales</button>
+                            </span>
+                        </div>
+                        <div id="buyCuotas" style="max-height:280px;overflow-y:auto"></div>
+                        <div class="small mt-1" id="buyCuotasSum"></div>
+                    </div>
                 </div>
                 <div class="alert alert-danger py-2 mt-3 mb-0 d-none" id="buyError"></div>
             </div>
@@ -262,31 +274,136 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // ---------- Gasto ----------
     const buyModal = new bootstrap.Modal($('buyModal'));
+    // ---- Cuotas a criterio ----
+    // cuotaVals[i] = monto de la cuota (paid+1+i); cuotaManual[i] = el usuario la escribió a mano
+    let cuotaVals = [], cuotaManual = [], cuotaKey = '';
+    const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
+    function shiftCut(day, cut, n) { const [y, m] = cut.split('-').map(Number); const t = new Date(y, m - 1 + n, 1); return dateOf(day, t.getFullYear(), t.getMonth() + 1); }
+    function nextDay(s) { const [y, m, d] = s.split('-').map(Number); return ymd(new Date(y, m - 1, d + 1)); }
+    function planParams() {
+        return { n: parseInt($('buyN').value, 10) || 0, total: num($('buyAmount').value), paid: Math.max(0, parseInt($('buyPaid').value, 10) || 0) };
+    }
+    function equalCuotas(total, n, count) {
+        const each = r2(total / n);
+        return Array.from({ length: count }, (_, i) => (count === n && i === count - 1) ? r2(total - each * (n - 1)) : each);
+    }
+    // La diferencia con el total la absorbe una sola cuota: la última que no se haya escrito a mano
+    // (después de la editada; si no hay, la más cercana anterior). Las demás quedan como están.
+    function redistribute(from) {
+        const { total, paid } = planParams();
+        if (paid > 0) return;   // con cuotas ya pagadas no hay un total fijo que cuadrar
+        let target = -1;
+        for (let i = cuotaVals.length - 1; i > from; i--) if (!cuotaManual[i]) { target = i; break; }
+        if (target < 0) for (let i = from - 1; i >= 0; i--) if (!cuotaManual[i]) { target = i; break; }
+        if (target < 0) return;
+        const others = cuotaVals.reduce((a, v, i) => a + (i === target ? 0 : num(v)), 0);
+        cuotaVals[target] = Math.max(0, r2(total - others)).toFixed(2);
+    }
+    function renderCuotas(keepFocus) {
+        const { n, total, paid } = planParams();
+        const card = cards.find(c => String(c.id) === $('buyCard').value);
+        const wrap = $('buyCuotasWrap'), box = $('buyCuotas');
+        if (n < 2 || total <= 0 || paid >= n || !card || !card.cut) { wrap.classList.add('d-none'); return; }
+        wrap.classList.remove('d-none');
+        const base = firstCutOnOrAfter(card.cut, $('buyDate').value || today());
+        if (!keepFocus || box.children.length !== cuotaVals.length) {
+            box.innerHTML = cuotaVals.map((v, i) => {
+                const k = paid + 1 + i;
+                return '<div class="d-flex gap-2 mb-1">' +
+                    '<div class="small flex-grow-1" style="min-width:0"><strong>Cuota ' + k + '</strong><div class="text-muted cuota-when" data-i="' + i + '"></div></div>' +
+                    '<div class="input-group input-group-sm" style="width:130px"><span class="input-group-text">$</span>' +
+                    '<input type="text" inputmode="decimal" class="form-control cuota-amt" data-i="' + i + '"></div></div>';
+            }).join('');
+        }
+        box.querySelectorAll('.cuota-amt').forEach(inp => { if (inp !== document.activeElement) inp.value = cuotaVals[inp.dataset.i]; });
+        box.querySelectorAll('.cuota-when').forEach(d => {
+            const k = paid + 1 + Number(d.dataset.i);
+            d.textContent = 'Se aplica el ' + fmt(nextDay(shiftCut(card.cut, base, k - 1))) + ' · corte ' + fmt(shiftCut(card.cut, base, k));
+        });
+        const sum = r2(cuotaVals.reduce((a, v) => a + num(v), 0));
+        const diff = r2(total - sum);
+        $('buyCuotasSum').innerHTML = paid > 0
+            ? 'Suma de las cuotas que faltan: <strong>' + money(sum) + '</strong>'
+            : 'Suma: <strong>' + money(sum) + '</strong> de ' + money(total) + (Math.abs(diff) > 0.004
+                ? ' · <span class="text-danger">' + (diff > 0 ? 'faltan ' : 'sobran ') + money(Math.abs(diff)) + '</span>'
+                : ' · <span class="text-success">cuadra ✓</span>');
+    }
+    // Reinicia las cuotas a iguales cuando cambia monto, número o cuotas ya pagadas
+    function syncCuotas(force) {
+        const { n, total, paid } = planParams();
+        const key = n + '|' + total + '|' + paid;
+        if (n >= 2 && total > 0 && paid < n && (force || key !== cuotaKey)) {
+            cuotaVals = equalCuotas(total, n, n - paid).map(v => v.toFixed(2));
+            cuotaManual = cuotaVals.map(() => false);
+            $('buyCuotas').innerHTML = '';
+        }
+        cuotaKey = key;
+    }
+    $('buyCuotas').addEventListener('input', e => {
+        const inp = e.target.closest('.cuota-amt');
+        if (!inp) return;
+        let v = inp.value.replace(/[^\d.]/g, '');
+        const p = v.split('.');
+        if (p.length > 2) v = p[0] + '.' + p.slice(1).join('');
+        if (p[1] !== undefined) v = p[0] + '.' + p[1].slice(0, 2);
+        if (v !== inp.value) inp.value = v;
+        const i = Number(inp.dataset.i);
+        cuotaVals[i] = v; cuotaManual[i] = true;
+        redistribute(i);
+        renderCuotas(true);
+    });
+    $('buyCuotasEq').addEventListener('click', () => { syncCuotas(true); renderCuotas(); });
+    // Misma cuota en todas y la última lleva la diferencia (27.92, 27.92, 27.92 y 27.88)
+    $('buyCuotasRep').addEventListener('click', () => {
+        const { total, paid } = planParams();
+        if (!cuotaVals.length) return;
+        const first = r2(num(cuotaVals[0]));
+        const last = cuotaVals.length - 1;
+        cuotaVals = cuotaVals.map((v, i) => i === last && paid === 0 ? v : first.toFixed(2));
+        cuotaManual = cuotaVals.map((v, i) => i !== last);
+        if (paid === 0) cuotaVals[last] = Math.max(0, r2(total - first * last)).toFixed(2);
+        $('buyCuotas').innerHTML = '';
+        renderCuotas();
+    });
+    // Como suelen hacerlo los bancos: cada cuota redondeada hacia arriba y la última lleva la diferencia
+    $('buyCuotasUp').addEventListener('click', () => {
+        const { n, total, paid } = planParams();
+        if (n < 2 || total <= 0) return;
+        const up = Math.ceil(total / n * 100 - 1e-9) / 100;
+        const count = n - paid;
+        cuotaVals = Array.from({ length: count }, (_, i) => (i === count - 1 && paid === 0 ? r2(total - up * (n - 1)) : up).toFixed(2));
+        cuotaManual = cuotaVals.map(() => false);
+        $('buyCuotas').innerHTML = '';
+        renderCuotas();
+    });
+
     function updatePreview() {
         const on = $('buyPlanOn').checked;
         $('buyPlanBox').classList.toggle('d-none', !on);
         const box = $('buyPreview');
-        if (!on) { box.innerHTML = ''; return; }
-        const n = parseInt($('buyN').value, 10) || 0;
-        const total = num($('buyAmount').value);
-        const paid = Math.max(0, parseInt($('buyPaid').value, 10) || 0);
+        if (!on) { box.innerHTML = ''; $('buyCuotasWrap').classList.add('d-none'); return; }
+        const { n, total, paid } = planParams();
         const card = cards.find(c => String(c.id) === $('buyCard').value);
-        if (n < 2 || total <= 0) { box.innerHTML = '<span class="text-muted">Elige el monto y el número de cuotas.</span>'; return; }
+        if (n < 2 || total <= 0) { box.innerHTML = '<span class="text-muted">Elige el monto y el número de cuotas.</span>'; $('buyCuotasWrap').classList.add('d-none'); return; }
+        syncCuotas(false);
         let html = '<strong>' + n + ' cuotas de ' + money(total / n) + '</strong>';
         if (!card || !card.cut) {
             html += '<div class="text-danger">Esta tarjeta no tiene día de corte; configúralo primero con el botón “Corte y pago”.</div>';
         } else {
-            const first = firstCutOnOrAfter(card.cut, $('buyDate').value || today());
-            html += '<div class="text-muted">La primera cuota se cobra en el corte del ' + fmt(first) + '.</div>';
-            if (paid > 0) html += '<div class="text-muted">Se registrará solo lo que falta: ' + money(total / n * (n - paid)) + '.</div>';
+            const base = firstCutOnOrAfter(card.cut, $('buyDate').value || today());
+            html += '<div class="text-muted">El siguiente corte es el ' + fmt(base) + ': la primera cuota se aplica el ' + fmt(nextDay(base)) +
+                ' (medianoche) y se cobra en el estado de cuenta del corte del ' + fmt(shiftCut(card.cut, base, 1)) + '.</div>';
+            if (paid > 0) html += '<div class="text-muted">Se registrará solo lo que falta (las ' + (n - paid) + ' cuotas de abajo).</div>';
         }
         box.innerHTML = html;
+        renderCuotas();
     }
     function openBuy(cardId) {
         $('buyCard').innerHTML = cardOptions(cardId);
         $('buyAmount').value = ''; $('buyCat').value = ''; $('buyConcept').value = '';
         $('buyDate').value = today();
         $('buyPlanOn').checked = false; $('buyN').value = ''; $('buyPaid').value = 0;
+        cuotaVals = []; cuotaManual = []; cuotaKey = ''; $('buyCuotas').innerHTML = '';
         document.querySelectorAll('#buyChips .cc-chip, #buyNChips .cc-chip').forEach(c => c.classList.remove('active'));
         showErr('buyError', '');
         updatePreview();
@@ -321,7 +438,13 @@ document.addEventListener('DOMContentLoaded', function () {
         if ($('buyPlanOn').checked) {
             const n = parseInt($('buyN').value, 10) || 0;
             if (n < 2) { showErr('buyError', 'Indica en cuántas cuotas se paga (mínimo 2).'); return; }
-            body.plan = { installments: n, paid_before: parseInt($('buyPaid').value, 10) || 0 };
+            const pp = planParams();
+            const amounts = cuotaVals.map(v => num(v));
+            if (amounts.length !== pp.n - pp.paid || amounts.some(v => v <= 0)) { showErr('buyError', 'Revisa el monto de cada cuota.'); return; }
+            if (pp.paid === 0 && Math.abs(amounts.reduce((a, v) => a + v, 0) - amount) > 0.005) {
+                showErr('buyError', 'Las cuotas no suman el monto del gasto. Ajústalas para que cuadren.'); return;
+            }
+            body.plan = { installments: n, paid_before: pp.paid, amounts };
         }
         showErr('buyError', '');
         const btns = [$('buySave'), $('buySaveAgain')];
@@ -337,6 +460,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 $('buyDate').value = keepDate;
                 $('buyAmount').value = ''; $('buyCat').value = ''; $('buyConcept').value = '';
                 $('buyPlanOn').checked = false; $('buyN').value = ''; $('buyPaid').value = 0;
+                cuotaVals = []; cuotaManual = []; cuotaKey = ''; $('buyCuotas').innerHTML = '';
                 document.querySelectorAll('#buyChips .cc-chip, #buyNChips .cc-chip').forEach(c => c.classList.remove('active'));
                 updatePreview();
                 $('buyAmount').focus();

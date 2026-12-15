@@ -13,6 +13,6 @@ class CardInstallmentModel extends Model
 
     protected $allowedFields = [
         'card_id', 'operation_id', 'description', 'purchase_date',
-        'total_amount', 'installments', 'paid_before', 'user_id',
+        'total_amount', 'installments', 'paid_before', 'custom_amounts', 'user_id',
     ];
 }

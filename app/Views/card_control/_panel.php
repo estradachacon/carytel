@@ -159,11 +159,11 @@ $typeMap = [
                                 </div>
                                 <div class="progress my-1" style="height:6px"><div class="progress-bar bg-success" style="width:<?= $pp ?>%"></div></div>
                                 <div class="d-flex justify-content-between small text-muted flex-wrap gap-1">
-                                    <span>Cuota <?= $pl->done ?> de <?= $pl->n ?> · <?= $money($pl->cuota) ?> c/u</span>
+                                    <span>Cuotas cobradas <?= $pl->done ?> de <?= $pl->n ?></span>
                                     <?php if ($pl->finished): ?>
                                         <span class="text-success">Terminada</span>
                                     <?php elseif ($pl->next_cut): ?>
-                                        <span>Falta <?= $money($pl->remaining) ?> · próxima en el corte del <?= $fmt($pl->next_cut) ?></span>
+                                        <span>Falta <?= $money($pl->remaining) ?> · próxima cuota <?= $money($pl->cuota) ?>: se aplica el <?= $fmt($pl->next_applied) ?> y se cobra en el corte del <?= $fmt($pl->next_cut) ?></span>
                                     <?php endif; ?>
                                 </div>
                                 <?php if ($canDel): ?>

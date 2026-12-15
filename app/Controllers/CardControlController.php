@@ -102,14 +102,32 @@ class CardControlController extends BaseController
             if (empty($card->cut_day)) {
                 return $this->fail('Configura primero el día de corte de la tarjeta para calcular las cuotas.');
             }
-            $plan = ['n' => $n, 'paid' => $paid];
+            $plan = ['n' => $n, 'paid' => $paid, 'amounts' => null];
+
+            // Montos de cuota a criterio (una por cada cuota que falta)
+            if (isset($p['plan']['amounts']) && is_array($p['plan']['amounts'])) {
+                $list = array_values(array_map(fn ($v) => $this->money($v), $p['plan']['amounts']));
+                if (count($list) !== $n - $paid) {
+                    return $this->fail('Indica el monto de cada una de las ' . ($n - $paid) . ' cuotas.');
+                }
+                foreach ($list as $v) {
+                    if ($v <= 0) {
+                        return $this->fail('Cada cuota debe ser mayor a cero.');
+                    }
+                }
+                // Con compra nueva, las cuotas deben sumar exactamente el monto del gasto
+                if ($paid === 0 && abs(array_sum($list) - $amount) > 0.005) {
+                    return $this->fail('Las cuotas suman $' . number_format(array_sum($list), 2) . ' y el gasto es de $' . number_format($amount, 2) . '. Ajústalas para que coincidan.');
+                }
+                $plan['amounts'] = $list;
+            }
         }
 
         // Si la compra ya llevaba cuotas pagadas, solo se registra lo que aún se debe y con fecha de hoy
         $recordAmount = $amount;
         $recordDate   = $date;
         if ($plan && $plan['paid'] > 0) {
-            $remaining = array_sum(array_column(CardCycle::schedule((int) $card->cut_day, $date, $amount, $plan['n'], $plan['paid']), 'amount'));
+            $remaining = array_sum(array_column(CardCycle::schedule((int) $card->cut_day, $date, $amount, $plan['n'], $plan['paid'], $plan['amounts']), 'amount'));
             $recordAmount = round($remaining, 2);
             $recordDate   = date('Y-m-d');
         }
@@ -144,6 +162,7 @@ class CardControlController extends BaseController
                 'total_amount'  => $amount,
                 'installments'  => $plan['n'],
                 'paid_before'   => $plan['paid'],
+                'custom_amounts' => $plan['amounts'] !== null ? json_encode($plan['amounts']) : null,
                 'user_id'       => session()->get('user_id'),
             ]);
         }
@@ -454,7 +473,8 @@ class CardControlController extends BaseController
                 }
 
                 foreach ($plansByCard[$id] ?? [] as $pl) {
-                    $sched = CardCycle::schedule($cut, $pl->purchase_date, (float) $pl->total_amount, (int) $pl->installments, (int) $pl->paid_before);
+                    $custom = $pl->custom_amounts ? json_decode($pl->custom_amounts, true) : null;
+                    $sched = CardCycle::schedule($cut, $pl->purchase_date, (float) $pl->total_amount, (int) $pl->installments, (int) $pl->paid_before, is_array($custom) ? $custom : null);
                     $done  = (int) $pl->paid_before;
                     $remaining = 0.0;
                     $next = null;
@@ -479,9 +499,10 @@ class CardControlController extends BaseController
                         'total'     => (float) $pl->total_amount,
                         'n'         => (int) $pl->installments,
                         'done'      => $done,
-                        'cuota'     => round((float) $pl->total_amount / (int) $pl->installments, 2),
+                        'cuota'     => $sched ? $sched[0]['amount'] : round((float) $pl->total_amount / (int) $pl->installments, 2),
                         'remaining' => round($remaining, 2),
                         'next_cut'  => $next['cut'] ?? null,
+                        'next_applied' => $next['applied'] ?? null,
                         'next_due'  => $next ? CardCycle::dueDate($cut, $pay, $next['cut']) : null,
                         'has_op'    => (bool) $pl->operation_id,
                         'date'      => $pl->purchase_date,

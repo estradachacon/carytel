@@ -52,18 +52,41 @@ class CardCycle
         return self::dateOf($payDay, (int) date('Y', $t), (int) date('n', $t));
     }
 
+    /** El día siguiente a una fecha (Y-m-d). */
+    public static function nextDay(string $date): string
+    {
+        return date('Y-m-d', strtotime($date . ' +1 day'));
+    }
+
     /**
-     * Calendario de cuotas de una compra: [[n, corte, monto], ...] solo de las cuotas aún no pagadas antes.
-     * La última cuota absorbe el redondeo.
+     * Calendario de cuotas de una compra: [[n, cut, applied, amount], ...] solo de las cuotas aún no pagadas antes.
+     *
+     * La primera cuota se aplica DESPUÉS del siguiente corte: si el corte cae el 27, la cuota entra a la
+     * medianoche del 27 al 28 (applied = día 28) y por eso se cobra en el estado de cuenta del corte
+     * siguiente (cut = el del mes que sigue). Cada cuota posterior corre un mes.
+     *
+     * $amounts (opcional): montos a criterio de las cuotas pendientes, en orden. Sin ellos, cuotas
+     * iguales y la última absorbe el redondeo.
      */
-    public static function schedule(int $cutDay, string $purchaseDate, float $total, int $installments, int $paidBefore = 0): array
+    public static function schedule(int $cutDay, string $purchaseDate, float $total, int $installments, int $paidBefore = 0, ?array $amounts = null): array
     {
         $base = self::firstCutOnOrAfter($cutDay, $purchaseDate);
         $each = round($total / $installments, 2);
         $out  = [];
         for ($k = $paidBefore + 1; $k <= $installments; $k++) {
-            $amount = $k === $installments ? round($total - $each * ($installments - 1), 2) : $each;
-            $out[]  = ['n' => $k, 'cut' => self::shift($cutDay, $base, $k - 1), 'amount' => $amount];
+            $i = $k - $paidBefore - 1;
+            if ($amounts !== null && isset($amounts[$i])) {
+                $amount = round((float) $amounts[$i], 2);
+            } else {
+                $amount = $k === $installments ? round($total - $each * ($installments - 1), 2) : $each;
+            }
+            $appliedCut = self::shift($cutDay, $base, $k - 1);
+            $out[] = [
+                'n'       => $k,
+                'applied' => self::nextDay($appliedCut),
+                'cut'     => self::shift($cutDay, $base, $k),
+                'amount'  => $amount,
+            ];
         }
         return $out;
     }

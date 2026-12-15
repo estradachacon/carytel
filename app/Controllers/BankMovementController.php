@@ -429,7 +429,10 @@ class BankMovementController extends BaseController
             $planModel = new \App\Models\CardInstallmentModel();
             $plan      = $planModel->where('operation_id', $editId)->first();
             if ($plan && (int) $plan->paid_before === 0) {
-                $planModel->update($plan->id, ['total_amount' => $total, 'purchase_date' => $date]);
+                // Si el monto cambió, los montos de cuota a criterio ya no aplican: vuelven a cuotas iguales
+                $custom = $plan->custom_amounts ? json_decode($plan->custom_amounts, true) : null;
+                $keep   = is_array($custom) && abs(array_sum($custom) - $total) <= 0.005 ? $plan->custom_amounts : null;
+                $planModel->update($plan->id, ['total_amount' => $total, 'purchase_date' => $date, 'custom_amounts' => $keep]);
             }
         } else {
             $operationId = $this->operationModel->insert($row + ['user_id' => session()->get('user_id')]);
