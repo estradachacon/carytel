@@ -150,7 +150,7 @@
 
     document.getElementById('rcAdd').onclick = () => { addLine(); $lines.lastChild.querySelector('.rc-c').focus(); };
     document.getElementById('rcSave').onclick = () => save(false);
-    document.getElementById('rcSaveAgain').onclick = () => save(true);
+    const again = document.getElementById('rcSaveAgain'); if (again) again.onclick = () => save(true);
     $num.addEventListener('input', () => { numTouched = true; });
     // Al cambiar de año se sugiere el siguiente número de ese año
     $date.addEventListener('change', async () => {
