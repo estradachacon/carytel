@@ -71,12 +71,13 @@
         d.className = 'rc-line';
         d.innerHTML =
             '<div><label class="rc-lbl">Cant.</label><input type="number" class="form-control rc-q" min="0" step="any" value="' + (v.q ?? 1) + '"></div>' +
-            '<div class="rc-concept"><label class="rc-lbl">Concepto</label><input type="text" class="form-control rc-c" maxlength="255" placeholder="Concepto"></div>' +
+            '<div class="rc-concept"><label class="rc-lbl">Concepto</label><textarea class="form-control rc-c" rows="1" maxlength="255" placeholder="Concepto (Enter = nueva línea)" style="resize:vertical"></textarea></div>' +
             '<div><label class="rc-lbl">Valor</label><input type="number" class="form-control rc-p" min="0" step="0.01" placeholder="0.00"></div>' +
             '<div><label class="rc-lbl">Sub. total</label><div class="rc-sub">$0.00</div></div>' +
             '<div class="rc-del"><button type="button" class="btn btn-outline-danger btn-sm" title="Quitar"><i class="fa-solid fa-xmark"></i></button></div>';
         d.querySelector('.rc-del button').onclick = () => { if ($lines.children.length > 1) { d.remove(); calc(); } else { d.querySelectorAll('input').forEach(i => i.value = ''); d.querySelector('.rc-q').value = 1; calc(); } };
         d.addEventListener('input', calc);
+        const ta = d.querySelector('.rc-c'); ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; });
         $lines.appendChild(d);
     }
 

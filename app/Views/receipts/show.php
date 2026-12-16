@@ -46,7 +46,7 @@ $canVoid = tienePermiso('anular_recibo') && !$voided;
             <?php foreach ($items as $it): ?>
                 <tr>
                     <td><?= rtrim(rtrim(number_format((float) $it->quantity, 2, '.', ''), '0'), '.') ?></td>
-                    <td><?= esc($it->concept) ?></td>
+                    <td><?= nl2br(esc($it->concept)) ?></td>
                     <td class="text-end"><?= $money($it->unit_price) ?></td>
                     <td class="text-end"><?= $money($it->subtotal) ?></td>
                 </tr>
