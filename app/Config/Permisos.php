@@ -28,6 +28,7 @@ class Permisos extends BaseConfig
         'Recibos' => [
             'ver_recibos',
             'crear_recibo',
+            'editar_recibo',
             'anular_recibo',
         ],
 

@@ -200,6 +200,9 @@ $routes->group('', ['filter' => 'auth'], function ($routes) {    // Grupo del Da
     $routes->get('receipts/new', 'ReceiptController::new');
     $routes->post('receipts/create', 'ReceiptController::create');
     $routes->post('receipts/void', 'ReceiptController::void');
+    $routes->post('receipts/update', 'ReceiptController::update');
+    $routes->get('receipts/next-number', 'ReceiptController::nextNumberJson');
+    $routes->get('receipts/(:num)/edit', 'ReceiptController::edit/$1');
     $routes->get('receipts/(:num)', 'ReceiptController::show/$1');
 
     $routes->get('bank-movements', 'BankMovementController::index');

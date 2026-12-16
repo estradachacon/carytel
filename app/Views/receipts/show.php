@@ -26,6 +26,7 @@ $canVoid = tienePermiso('anular_recibo') && !$voided;
         <a href="/receipts" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-arrow-left me-1"></i>Recibos</a>
         <div class="d-flex gap-2">
             <?php if (tienePermiso('crear_recibo')): ?><a href="/receipts/new" class="btn btn-outline-success btn-sm">Nuevo recibo</a><?php endif; ?>
+            <?php if (tienePermiso('editar_recibo')): ?><a href="/receipts/<?= (int) $receipt->id ?>/edit" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-pen me-1"></i>Editar</a><?php endif; ?>
             <?php if ($canVoid): ?><button class="btn btn-outline-danger btn-sm" id="rcVoid">Anular</button><?php endif; ?>
             <button class="btn btn-primary btn-sm" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Imprimir</button>
         </div>

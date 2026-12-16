@@ -98,7 +98,7 @@ class ReceiptController extends BaseController
                 ->groupBy('client_name')->orderBy('last_id', 'DESC')->limit(300)->get()->getResult()
         );
 
-        return view('receipts/new', ['clients' => $clients]);
+        return view('receipts/new', ['clients' => $clients, 'suggested' => $this->nextNumber((int) date('Y'))]);
     }
 
     public function show($id = 0)
@@ -129,7 +129,61 @@ class ReceiptController extends BaseController
         if (!tienePermiso('crear_recibo')) {
             return $this->fail('No tienes permiso para crear recibos.', 403);
         }
+        return $this->persist(null);
+    }
 
+    public function edit($id = 0)
+    {
+        $chk = requerirPermiso('editar_recibo');
+        if ($chk !== true) {
+            return $chk;
+        }
+        $receipt = $this->receipts->find((int) $id);
+        if (!$receipt) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Recibo no encontrado');
+        }
+        $db = \Config\Database::connect();
+        $clients = array_map(
+            fn ($r) => $r->client_name,
+            $db->table('receipts')->select('client_name, MAX(id) AS last_id', false)->groupBy('client_name')->orderBy('last_id', 'DESC')->limit(300)->get()->getResult()
+        );
+
+        return view('receipts/new', [
+            'clients'   => $clients,
+            'receipt'   => $receipt,
+            'items'     => $this->items->where('receipt_id', $receipt->id)->orderBy('line_no')->findAll(),
+            'suggested' => $this->nextNumber((int) $receipt->year),
+        ]);
+    }
+
+    public function update()
+    {
+        if (!tienePermiso('editar_recibo')) {
+            return $this->fail('No tienes permiso para editar recibos.', 403);
+        }
+        $p  = $this->request->getJSON(true) ?? $this->request->getPost();
+        $id = (int) ($p['id'] ?? 0);
+        if (!$this->receipts->find($id)) {
+            return $this->fail('Recibo no encontrado.', 404);
+        }
+        return $this->persist($id);
+    }
+
+    /** Siguiente número sugerido para un año: el mayor existente + 1. */
+    public function nextNumberJson()
+    {
+        $year = (int) ($this->request->getGet('year') ?: date('Y'));
+        return $this->response->setJSON(['number' => $this->nextNumber($year)]);
+    }
+
+    private function nextNumber(int $year): int
+    {
+        return (int) \Config\Database::connect()->query('SELECT COALESCE(MAX(number), 0) + 1 AS n FROM receipts WHERE year = ?', [$year])->getRow()->n;
+    }
+
+    /** Crea ($id null) o actualiza un recibo con los datos del JSON recibido. */
+    private function persist(?int $id)
+    {
         $p = $this->request->getJSON(true) ?? $this->request->getPost();
 
         $date = trim((string) ($p['receipt_date'] ?? ''));
@@ -175,53 +229,68 @@ class ReceiptController extends BaseController
             return $this->fail('El total del recibo debe ser mayor a cero.');
         }
 
-        $year = (int) $d->format('Y');
-        $db   = \Config\Database::connect();
-        $id   = null;
-        $number = 0;
+        $year   = (int) $d->format('Y');
+        $manual = (int) ($p['number'] ?? 0);
+        if ($manual < 0 || $manual > 9999999) {
+            return $this->fail('El número de recibo no es válido.');
+        }
+        $db     = \Config\Database::connect();
+        $number = $manual;
+        $saved  = null;
+        $tries  = $manual > 0 ? 1 : 3;   // con número automático se reintenta si otro guardó a la vez
 
-        // El número es el siguiente del año; el índice único (year, number) evita duplicados si dos se guardan a la vez
-        for ($try = 0; $try < 3 && !$id; $try++) {
+        for ($try = 0; $try < $tries && !$saved; $try++) {
             $db->transStart();
-            $number = (int) $db->query('SELECT COALESCE(MAX(number), 0) + 1 AS n FROM receipts WHERE year = ? FOR UPDATE', [$year])->getRow()->n;
+            if ($manual === 0) {
+                $number = (int) $db->query('SELECT COALESCE(MAX(number), 0) + 1 AS n FROM receipts WHERE year = ? FOR UPDATE', [$year])->getRow()->n;
+            }
+            $dup = $db->table('receipts')->where('year', $year)->where('number', $number);
+            if ($id) {
+                $dup->where('id !=', $id);
+            }
+            if ($dup->countAllResults() > 0) {
+                $db->transComplete();
+                return $this->fail('Ya existe el recibo ' . ReceiptModel::code((object) ['number' => $number, 'year' => $year]) . '. Usa otro número (sugerido: ' . $this->nextNumber($year) . ').');
+            }
             try {
-                $this->receipts->insert([
-                    'year'         => $year,
-                    'number'       => $number,
-                    'receipt_date' => $date,
-                    'client_name'  => $client,
-                    'total'        => $total,
-                    'user_id'      => session()->get('user_id'),
-                ]);
-                $id = $this->receipts->getInsertID();
+                $row = ['year' => $year, 'number' => $number, 'receipt_date' => $date, 'client_name' => $client, 'total' => $total];
+                if ($id) {
+                    $this->receipts->update($id, $row);
+                    $this->items->where('receipt_id', $id)->delete();
+                    $saved = $id;
+                } else {
+                    $this->receipts->insert($row + ['user_id' => session()->get('user_id')]);
+                    $saved = $this->receipts->getInsertID();
+                }
                 foreach ($lines as $k => $line) {
-                    $this->items->insert($line + ['receipt_id' => $id, 'line_no' => $k + 1]);
+                    $this->items->insert($line + ['receipt_id' => $saved, 'line_no' => $k + 1]);
                 }
             } catch (\Throwable $e) {
-                $id = null;
+                $saved = null;
             }
             $db->transComplete();
             if ($db->transStatus() === false) {
-                $id = null;
+                $saved = null;
             }
         }
 
-        if (!$id) {
+        if (!$saved) {
             return $this->fail('No se pudo guardar el recibo. Intenta de nuevo.', 500);
         }
 
+        $code = ReceiptModel::code((object) ['number' => $number, 'year' => $year]);
         registrar_bitacora(
-            'Recibo creado',
+            $id ? 'Recibo editado' : 'Recibo creado',
             'Recibos',
-            'Recibo ' . ReceiptModel::code((object) ['number' => $number, 'year' => $year]) . ' a nombre de ' . $client . ' por $' . number_format($total, 2) . '.',
-            $id
+            'Recibo ' . $code . ' a nombre de ' . $client . ' por $' . number_format($total, 2) . '.',
+            $saved
         );
 
         return $this->response->setJSON([
             'status'  => 'success',
-            'message' => 'Recibo ' . ReceiptModel::code((object) ['number' => $number, 'year' => $year]) . ' guardado.',
-            'id'      => (int) $id,
-            'url'     => base_url('receipts/' . $id),
+            'message' => 'Recibo ' . $code . ($id ? ' actualizado.' : ' guardado.'),
+            'id'      => (int) $saved,
+            'url'     => base_url('receipts/' . $saved),
         ]);
     }
 

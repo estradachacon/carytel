@@ -1,5 +1,6 @@
 <?= $this->extend('Layouts/mainbody') ?>
 <?= $this->section('content') ?>
+<?php $editing = !empty($receipt); ?>
 <style>
     .rc-card { max-width: 920px; margin: 0 auto; }
     .rc-card .form-control { height: auto; min-height: 44px; font-size: 1rem; line-height: 1.4; }
@@ -22,20 +23,25 @@
 <div class="container-fluid px-3 px-md-4 py-3">
     <div class="rc-card">
         <div class="d-flex justify-content-between flex-wrap gap-2 mb-3">
-            <h4 class="mb-0"><i class="fa-solid fa-receipt me-2"></i>Nuevo recibo</h4>
-            <a href="/receipts" class="btn btn-outline-secondary btn-sm">Ver recibos</a>
+            <h4 class="mb-0"><i class="fa-solid fa-receipt me-2"></i><?= $editing ? 'Editar recibo ' . esc(\App\Models\ReceiptModel::code($receipt)) : 'Nuevo recibo' ?></h4>
+            <a href="<?= $editing ? '/receipts/' . (int) $receipt->id : '/receipts' ?>" class="btn btn-outline-secondary btn-sm"><?= $editing ? 'Cancelar' : 'Ver recibos' ?></a>
         </div>
 
         <div class="card shadow-sm">
             <div class="card-body">
                 <div class="row g-3 mb-3">
-                    <div class="col-12 col-md-4">
+                    <div class="col-6 col-md-3">
                         <label class="form-label fw-semibold">Fecha</label>
-                        <input type="date" id="rcDate" class="form-control" value="<?= date('Y-m-d') ?>">
+                        <input type="date" id="rcDate" class="form-control" value="<?= $editing ? esc($receipt->receipt_date) : date('Y-m-d') ?>">
                     </div>
-                    <div class="col-12 col-md-8">
+                    <div class="col-6 col-md-3">
+                        <label class="form-label fw-semibold">Recibo #</label>
+                        <input type="number" id="rcNumber" class="form-control" min="1" step="1" value="<?= $editing ? (int) $receipt->number : (int) $suggested ?>">
+                        <div class="form-text" id="rcNumHint">Sugerido: <b><?= (int) $suggested ?></b></div>
+                    </div>
+                    <div class="col-12 col-md-6">
                         <label class="form-label fw-semibold">Nombre del cliente</label>
-                        <input type="text" id="rcClient" class="form-control" list="rcClients" maxlength="150" autocomplete="off" placeholder="Nombre de quien paga">
+                        <input type="text" id="rcClient" class="form-control" list="rcClients" maxlength="150" autocomplete="off" value="<?= $editing ? esc($receipt->client_name) : '' ?>" placeholder="Nombre de quien paga">
                         <datalist id="rcClients">
                             <?php foreach ($clients as $c): ?><option value="<?= esc($c) ?>"><?php endforeach; ?>
                         </datalist>
@@ -51,8 +57,8 @@
                 </div>
             </div>
             <div class="card-footer bg-transparent d-flex flex-wrap gap-2 justify-content-end">
-                <button type="button" class="btn btn-outline-success" id="rcSaveAgain">Guardar y registrar otro</button>
-                <button type="button" class="btn btn-success" id="rcSave">Guardar</button>
+                <?php if (!$editing): ?><button type="button" class="btn btn-outline-success" id="rcSaveAgain">Guardar y registrar otro</button><?php endif; ?>
+                <button type="button" class="btn btn-success" id="rcSave"><?= $editing ? 'Guardar cambios' : 'Guardar' ?></button>
             </div>
         </div>
     </div>
@@ -62,7 +68,12 @@
 (function () {
     const csrfHeader = document.querySelector('meta[name="csrf-header"]')?.content;
     const csrfToken  = document.querySelector('meta[name="csrf-token"]')?.content;
+    const EDIT_ID = <?= $editing ? (int) $receipt->id : 'null' ?>;
+    const ORIG_YEAR = <?= $editing ? (int) $receipt->year : 'null' ?>;
+    const INITIAL = <?= json_encode($editing ? array_map(fn ($i) => ['q' => (float) $i->quantity, 'c' => $i->concept, 'p' => (float) $i->unit_price], $items) : []) ?>;
     const $lines = document.getElementById('rcLines');
+    const $num = document.getElementById('rcNumber'), $hint = document.getElementById('rcNumHint'), $date = document.getElementById('rcDate');
+    let numTouched = false, suggested = <?= (int) $suggested ?>;
     const money = n => '$' + (Math.round(n * 100) / 100).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
     function addLine(v) {
@@ -75,6 +86,9 @@
             '<div><label class="rc-lbl">Valor</label><input type="number" class="form-control rc-p" min="0" step="0.01" placeholder="0.00"></div>' +
             '<div><label class="rc-lbl">Sub. total</label><div class="rc-sub">$0.00</div></div>' +
             '<div class="rc-del"><button type="button" class="btn btn-outline-danger btn-sm" title="Quitar"><i class="fa-solid fa-xmark"></i></button></div>';
+        d.querySelector('.rc-c').value = v.c ?? '';
+        d.querySelector('.rc-c').rows = Math.max(1, (v.c ?? '').split('\n').length);
+        d.querySelector('.rc-p').value = v.p ?? '';
         d.querySelector('.rc-del button').onclick = () => { if ($lines.children.length > 1) { d.remove(); calc(); } else { d.querySelectorAll('input').forEach(i => i.value = ''); d.querySelector('.rc-q').value = 1; calc(); } };
         d.addEventListener('input', calc);
         const ta = d.querySelector('.rc-c'); ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; });
@@ -95,6 +109,8 @@
         $lines.innerHTML = '';
         addLine();
         document.getElementById('rcClient').value = '';
+        numTouched = false;
+        $num.value = suggested + 1; suggested = suggested + 1; $hint.innerHTML = 'Sugerido: <b>' + suggested + '</b>';
         calc();
         document.getElementById('rcClient').focus();
     }
@@ -110,10 +126,12 @@
         const btns = document.querySelectorAll('#rcSave, #rcSaveAgain');
         btns.forEach(b => b.disabled = true);
         try {
-            const r = await fetch('/receipts/create', {method: 'POST', headers: h, body: JSON.stringify({
+            const r = await fetch(EDIT_ID ? '/receipts/update' : '/receipts/create', {method: 'POST', headers: h, body: JSON.stringify({
                 receipt_date: document.getElementById('rcDate').value,
                 client_name: document.getElementById('rcClient').value,
                 items,
+                number: $num.value,
+                id: EDIT_ID,
             })});
             const j = await r.json();
             if (j.status !== 'success') { Swal.fire({icon: 'error', title: 'No se guardó', text: j.message || 'Error'}); return; }
@@ -133,7 +151,18 @@
     document.getElementById('rcAdd').onclick = () => { addLine(); $lines.lastChild.querySelector('.rc-c').focus(); };
     document.getElementById('rcSave').onclick = () => save(false);
     document.getElementById('rcSaveAgain').onclick = () => save(true);
-    addLine();
+    $num.addEventListener('input', () => { numTouched = true; });
+    // Al cambiar de año se sugiere el siguiente número de ese año
+    $date.addEventListener('change', async () => {
+        const y = ($date.value || '').slice(0, 4);
+        if (!y) return;
+        const j = await (await fetch('/receipts/next-number?year=' + y)).json();
+        suggested = j.number;
+        $hint.innerHTML = 'Sugerido: <b>' + suggested + '</b>';
+        if (!numTouched && (!EDIT_ID || +y !== ORIG_YEAR)) $num.value = suggested;
+    });
+    if (INITIAL.length) INITIAL.forEach(addLine); else addLine();
+    calc();
 })();
 </script>
 <?= $this->endSection() ?>
