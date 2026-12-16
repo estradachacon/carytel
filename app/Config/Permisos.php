@@ -25,6 +25,12 @@ class Permisos extends BaseConfig
             'eliminar_movimiento_bancario',
         ],
 
+        'Recibos' => [
+            'ver_recibos',
+            'crear_recibo',
+            'anular_recibo',
+        ],
+
         'clientes' => [
             'ver_clientes',
             'crear_clientes',

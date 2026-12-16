@@ -195,6 +195,13 @@ $routes->group('', ['filter' => 'auth'], function ($routes) {    // Grupo del Da
     $routes->presenter('cards', ['controller' => 'TarjetasCreditoController', 'only' => ['index', 'new', 'create', 'edit', 'update']]);
 
     // Registros bancarios (ingresos, gastos, transferencias y movimientos de varios pasos)
+    // Recibos de dinero
+    $routes->get('receipts', 'ReceiptController::index');
+    $routes->get('receipts/new', 'ReceiptController::new');
+    $routes->post('receipts/create', 'ReceiptController::create');
+    $routes->post('receipts/void', 'ReceiptController::void');
+    $routes->get('receipts/(:num)', 'ReceiptController::show/$1');
+
     $routes->get('bank-movements', 'BankMovementController::index');
     $routes->get('bank-movements/searchAjax', 'BankMovementController::searchAjax');
     $routes->get('bank-movements/export', 'BankMovementController::export');

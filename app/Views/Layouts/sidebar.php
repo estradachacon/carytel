@@ -587,6 +587,14 @@
                     </a>
                 <?php endif; ?>
 
+                <!-- RECIBOS -->
+                <?php if (tienePermiso('ver_recibos')): ?>
+                    <a class="nav-link" href="/receipts" data-label="Recibos">
+                        <div class="sb-nav-link-icon"><i class="fa-solid fa-receipt"></i></div>
+                        <span class="nav-link-label">Recibos</span>
+                    </a>
+                <?php endif; ?>
+
                 <!-- REPORTERÍA -->
                 <?php if (tienePermiso('ver_reportes')): ?>
                     <a class="nav-link" href="/reports" data-label="Reportería">
