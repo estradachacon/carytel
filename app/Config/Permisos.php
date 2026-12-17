@@ -32,6 +32,17 @@ class Permisos extends BaseConfig
             'anular_recibo',
         ],
 
+        'Reporte de Excel' => [
+            'ver_reporte_excel',
+        ],
+
+        'Clientes favoritos' => [
+            'ver_clientes_favoritos',
+            'crear_clientes_favoritos',
+            'editar_clientes_favoritos',
+            'eliminar_clientes_favoritos',
+        ],
+
         'clientes' => [
             'ver_clientes',
             'crear_clientes',

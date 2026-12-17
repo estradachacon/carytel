@@ -587,6 +587,22 @@
                     </a>
                 <?php endif; ?>
 
+                <!-- REPORTE DE EXCEL -->
+                <?php if (tienePermiso('ver_reporte_excel')): ?>
+                    <a class="nav-link" href="/excel-reports" data-label="Reporte de Excel">
+                        <div class="sb-nav-link-icon"><i class="fa-solid fa-file-excel"></i></div>
+                        <span class="nav-link-label">Reporte de Excel</span>
+                    </a>
+                <?php endif; ?>
+
+                <!-- CLIENTES FAVORITOS -->
+                <?php if (tienePermiso('ver_clientes_favoritos')): ?>
+                    <a class="nav-link" href="/favorite-clients" data-label="Clientes favoritos">
+                        <div class="sb-nav-link-icon"><i class="fa-solid fa-star"></i></div>
+                        <span class="nav-link-label">Clientes favoritos</span>
+                    </a>
+                <?php endif; ?>
+
                 <!-- RECIBOS -->
                 <?php if (tienePermiso('ver_recibos')): ?>
                     <a class="nav-link" href="/receipts" data-label="Recibos">

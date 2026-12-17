@@ -195,6 +195,19 @@ $routes->group('', ['filter' => 'auth'], function ($routes) {    // Grupo del Da
     $routes->presenter('cards', ['controller' => 'TarjetasCreditoController', 'only' => ['index', 'new', 'create', 'edit', 'update']]);
 
     // Registros bancarios (ingresos, gastos, transferencias y movimientos de varios pasos)
+    // Reporte de Excel (renombrar al descargar)
+    $routes->post('delivery-notes/save', 'DeliveryNoteController::save');
+    $routes->post('delivery-notes/delete', 'DeliveryNoteController::delete');
+    $routes->get('excel-reports', 'ExcelReportController::index');
+    $routes->get('excel-reports/favorites', 'ExcelReportController::favorites');
+    $routes->post('excel-reports/analyze', 'ExcelReportController::analyze');
+    $routes->post('excel-reports/process', 'ExcelReportController::process');
+
+    // Clientes institucionales favoritos
+    $routes->get('favorite-clients', 'FavoriteClientController::index');
+    $routes->post('favorite-clients/save', 'FavoriteClientController::save');
+    $routes->post('favorite-clients/delete', 'FavoriteClientController::delete');
+
     // Recibos de dinero
     $routes->get('receipts', 'ReceiptController::index');
     $routes->get('receipts/new', 'ReceiptController::new');
