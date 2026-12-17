@@ -6,7 +6,14 @@ $canEdit   = tienePermiso('editar_clientes_favoritos');
 $canDelete = tienePermiso('eliminar_clientes_favoritos');
 ?>
 <div class="container-fluid px-3 px-md-4 py-3" style="max-width: 760px">
-    <h4 class="mb-3"><i class="fa-solid fa-star me-2 text-warning"></i>Clientes favoritos</h4>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <h4 class="mb-0 me-auto"><i class="fa-solid fa-star me-2 text-warning"></i>Clientes favoritos</h4>
+        <a href="<?= base_url('favorite-clients/export') ?>" class="btn btn-sm btn-outline-success"><i class="fa-solid fa-file-csv"></i> Exportar CSV</a>
+        <?php if ($canCreate): ?>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="fcImportBtn"><i class="fa-solid fa-file-import"></i> Importar CSV</button>
+            <input type="file" id="fcImportFile" class="d-none" accept=".csv,text/csv">
+        <?php endif; ?>
+    </div>
 
     <div class="card shadow-sm">
         <div class="card-body">
@@ -135,7 +142,30 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
-    input?.focus();
-});
+    // Importar favoritos desde un CSV (una columna con el nombre)
+    const impBtn = document.getElementById('fcImportBtn'), impFile = document.getElementById('fcImportFile');
+    if (impBtn) {
+        impBtn.addEventListener('click', () => impFile.click());
+        impFile.addEventListener('change', () => {
+            const file = impFile.files[0];
+            if (!file) return;
+            const fd = new FormData();
+            fd.append('file', file);
+            const h = { 'X-Requested-With': 'XMLHttpRequest' };
+            if (csrfHeader && csrfToken) h[csrfHeader] = csrfToken;
+            Swal.fire({ title: 'Importando…', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            fetch('<?= base_url('favorite-clients/import') ?>', { method: 'POST', headers: h, body: fd })
+                .then(r => r.json().then(d => ({ ok: r.ok, d })))
+                .then(({ ok, d }) => {
+                    if (!ok || d.status !== 'success') throw new Error(d.message || 'No se pudo importar.');
+                    return Swal.fire({ icon: 'success', title: 'Importación lista',
+                        text: d.added + ' agregado(s), ' + d.skipped + ' repetido(s) omitido(s).' }).then(() => location.reload());
+                })
+                .catch(err => Swal.fire({ icon: 'error', title: 'Error', text: err.message }))
+                .finally(() => { impFile.value = ''; });
+        });
+    }
+
+    input?.focus();});
 </script>
 <?= $this->endSection() ?>

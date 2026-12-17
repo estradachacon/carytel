@@ -196,6 +196,10 @@ $routes->group('', ['filter' => 'auth'], function ($routes) {    // Grupo del Da
 
     // Registros bancarios (ingresos, gastos, transferencias y movimientos de varios pasos)
     // Reporte de Excel (renombrar al descargar)
+    $routes->get('delivery-notes/export', 'DeliveryNoteController::export');
+    $routes->post('delivery-notes/import', 'DeliveryNoteController::import');
+    $routes->get('favorite-clients/export', 'FavoriteClientController::export');
+    $routes->post('favorite-clients/import', 'FavoriteClientController::import');
     $routes->post('delivery-notes/save', 'DeliveryNoteController::save');
     $routes->post('delivery-notes/delete', 'DeliveryNoteController::delete');
     $routes->get('excel-reports', 'ExcelReportController::index');

@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\CsvHelper;
 use App\Models\FavoriteClientModel;
 
 /** Mantenimiento de clientes institucionales "favoritos" (solo el nombre). */
@@ -24,6 +25,69 @@ class FavoriteClientController extends BaseController
         return view('favorite_clients/index', [
             'clients' => $this->clients->orderBy('name', 'ASC')->findAll(),
         ]);
+    }
+
+    /** Descarga la lista de favoritos en CSV. */
+    public function export()
+    {
+        $chk = requerirPermiso('ver_clientes_favoritos');
+        if ($chk !== true) {
+            return $chk;
+        }
+
+        $rows = array_map(fn ($c) => [$c->name], $this->clients->orderBy('name', 'ASC')->findAll());
+        $csv  = CsvHelper::build(['Nombre'], $rows);
+
+        return $this->response
+            ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="clientes_favoritos_' . date('Ymd') . '.csv"')
+            ->setHeader('Cache-Control', 'no-store')
+            ->setBody($csv);
+    }
+
+    /** Carga favoritos desde un CSV (una columna con el nombre). Los repetidos se omiten. */
+    public function import()
+    {
+        if (!tienePermiso('crear_clientes_favoritos')) {
+            return $this->jsonError('No tienes permiso para esta acción.', 403);
+        }
+
+        $file = $this->request->getFile('file');
+        if (!$file || !$file->isValid() || $file->getSize() > 2 * 1024 * 1024) {
+            return $this->jsonError('Selecciona un archivo CSV válido (máximo 2 MB).');
+        }
+
+        $rows = CsvHelper::read($file->getTempName());
+        if ($rows && in_array(CsvHelper::norm($rows[0][0] ?? ''), ['NOMBRE', 'CLIENTE', 'NOMBRE DEL CLIENTE', 'CLIENTES', 'NOMBRE CLIENTE'], true)) {
+            array_shift($rows);   // encabezado
+        }
+
+        $existing = [];
+        foreach ($this->clients->findAll() as $c) {
+            $existing[mb_strtolower($c->name)] = true;
+        }
+
+        $added = $skipped = 0;
+        $db    = \Config\Database::connect();
+        $db->transStart();
+        foreach ($rows as $r) {
+            $name = mb_substr(trim(preg_replace('/\s+/', ' ', (string) ($r[0] ?? ''))), 0, 150);
+            if ($name === '') {
+                continue;
+            }
+            if (isset($existing[mb_strtolower($name)])) {
+                $skipped++;
+                continue;
+            }
+            $this->clients->insert(['name' => $name]);
+            $existing[mb_strtolower($name)] = true;
+            $added++;
+        }
+        $db->transComplete();
+
+        registrar_bitacora('Clientes favoritos importados', 'Clientes favoritos', "Importación CSV: {$added} agregados, {$skipped} repetidos omitidos.", session()->get('user_id'));
+
+        return $this->response->setJSON(['status' => 'success', 'added' => $added, 'skipped' => $skipped]);
     }
 
     public function save()

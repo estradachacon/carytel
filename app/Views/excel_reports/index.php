@@ -62,7 +62,12 @@
 
 <div class="container-fluid px-3 px-md-4 pb-4" style="max-width: 1000px">
     <div class="card shadow-sm">
-        <div class="card-header fw-bold">ENTREGAS EN PROCESO, SIN ORDEN DE COMPRA</div>
+        <div class="card-header d-flex flex-wrap align-items-center gap-2">
+            <span class="fw-bold me-auto">ENTREGAS EN PROCESO, SIN ORDEN DE COMPRA</span>
+            <a href="<?= base_url('delivery-notes/export') ?>" class="btn btn-sm btn-outline-success"><i class="fa-solid fa-file-csv"></i> Exportar CSV</a>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="nImportBtn"><i class="fa-solid fa-file-import"></i> Importar CSV</button>
+            <input type="file" id="nImportFile" class="d-none" accept=".csv,text/csv">
+        </div>
         <div class="card-body">
             <form id="nForm" class="row g-2 mb-3" autocomplete="off">
                 <input type="hidden" id="nId">
@@ -451,6 +456,28 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
     nf.total.addEventListener('input', () => { nf.total.value = nf.total.value.replace(/[^\d.,]/g, ''); });
+
+    // Importar notas de envío desde un CSV: Descripción, Nota de envío, Fecha de emisión, Total, Observación
+    $('nImportBtn').addEventListener('click', () => $('nImportFile').click());
+    $('nImportFile').addEventListener('change', () => {
+        const file = $('nImportFile').files[0];
+        if (!file) return;
+        const fd = new FormData();
+        fd.append('file', file);
+        Swal.fire({ title: 'Importando…', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+        fetch('<?= base_url('delivery-notes/import') ?>', { method: 'POST', headers: headers(), body: fd })
+            .then(r => r.json().then(d => ({ ok: r.ok, d })))
+            .then(({ ok, d }) => {
+                if (!ok || d.status !== 'success') throw new Error(d.message || 'No se pudo importar.');
+                notes = d.notes;
+                renderNotes();
+                const extra = d.errors && d.errors.length ? '<br><small class="text-danger">' + d.errors.map(esc).join('<br>') + '</small>' : '';
+                return Swal.fire({ icon: d.added ? 'success' : 'info', title: 'Importación lista',
+                    html: d.added + ' agregada(s), ' + d.skipped + ' omitida(s) (repetidas o con datos no válidos).' + extra });
+            })
+            .catch(err => Swal.fire({ icon: 'error', title: 'Error', text: err.message }))
+            .finally(() => { $('nImportFile').value = ''; });
+    });
 
     renderNotes();
     nf.date.value = today();
