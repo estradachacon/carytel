@@ -57,6 +57,94 @@ class CardControlController extends BaseController
         return view('card_control/_panel', array_merge($this->panelData(date('Y-m-d')), ['sources' => $this->sources()]));
     }
 
+    /** Exporta a Excel todos los movimientos de una tarjeta. */
+    public function export()
+    {
+        $chk = requerirPermiso('ver_movimientos_bancarios');
+        if ($chk !== true) {
+            return $chk;
+        }
+
+        $id   = (int) $this->request->getGet('card');
+        $card = $this->cardsModel->find($id);
+        if (!$card) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Tarjeta no encontrada');
+        }
+
+        $planOps = [];
+        foreach ($this->plans->where('card_id', $id)->findAll() as $pl) {
+            if ($pl->operation_id) {
+                $planOps[(int) $pl->operation_id] = true;
+            }
+        }
+
+        $legs = \Config\Database::connect()->table('bank_movements m')
+            ->select('m.*, o.description AS op_description')
+            ->join('bank_operations o', 'o.id = m.operation_id', 'left')
+            ->groupStart()->where('m.from_card_id', $id)->orWhere('m.to_card_id', $id)->groupEnd()
+            ->orderBy('m.movement_date', 'ASC')->orderBy('m.id', 'ASC')
+            ->get()->getResult();
+
+        $ss    = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $ss->getActiveSheet();
+        $sheet->setTitle('Movimientos');
+        $sheet->fromArray(['Fecha', 'Tipo', 'Concepto', 'Categoría', 'Cargo', 'Pago', 'Deuda acumulada', 'Operación #'], null, 'A1');
+
+        $r = 2;
+        $debt = $charges = $payments = 0.0;
+        foreach ($legs as $l) {
+            $isPay = (int) $l->to_card_id === $id;
+            $amt   = (float) $l->amount;
+            $type  = $isPay ? 'Pago' : ($l->is_fee ? 'Comisión' : (isset($planOps[(int) $l->operation_id]) ? 'Compra a cuotas' : 'Compra'));
+            if ($isPay) {
+                $debt -= $amt;
+                $payments += $amt;
+            } else {
+                $debt += $amt;
+                $charges += $amt;
+            }
+            $sheet->fromArray([
+                \PhpOffice\PhpSpreadsheet\Shared\Date::PHPToExcel($l->movement_date),
+                $type,
+                (string) ($l->concept ?: ($l->op_description ?: '')),
+                (string) ($l->category ?? ''),
+                $isPay ? null : $amt,
+                $isPay ? $amt : null,
+                round($debt, 2),
+                (int) $l->operation_id,
+            ], null, 'A' . $r);
+            $r++;
+        }
+
+        $last = $r - 1;
+        $sheet->setCellValue('C' . $r, 'TOTALES');
+        $sheet->setCellValue('E' . $r, round($charges, 2));
+        $sheet->setCellValue('F' . $r, round($payments, 2));
+        $sheet->setCellValue('G' . $r, round($debt, 2));
+
+        $sheet->getStyle('A2:A' . $last)->getNumberFormat()->setFormatCode('dd/mm/yyyy');
+        $sheet->getStyle('E2:G' . $r)->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle('A1:H1')->applyFromArray([
+            'font'      => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill'      => ['fillType' => 'solid', 'startColor' => ['rgb' => '1F4E78']],
+            'alignment' => ['horizontal' => 'center'],
+        ]);
+        $sheet->getStyle('A' . $r . ':H' . $r)->getFont()->setBold(true);
+        $sheet->getStyle('A1:H' . $r)->getBorders()->getAllBorders()->setBorderStyle('thin');
+        $sheet->setAutoFilter('A1:H' . max($last, 1));
+        $sheet->freezePane('A2');
+        foreach (range('A', 'H') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $name = trim(preg_replace('/[^A-Za-z0-9]+/', '_', (string) $card->card_name), '_') ?: 'tarjeta';
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="tarjeta_' . $name . '_' . date('Y-m-d') . '.xlsx"');
+        header('Cache-Control: max-age=0');
+        (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($ss))->save('php://output');
+        exit;
+    }
+
     /** Cuentas de ahorro (con sus controles) desde las que se puede pagar. */
     public function sourcesJson()
     {
@@ -446,7 +534,7 @@ class CardControlController extends BaseController
                 if ((int) $l->to_card_id === $id && $l->to_account_id === null) {
                     $payments += (float) $l->amount;
                 }
-                if (((int) $l->from_card_id === $id || (int) $l->to_card_id === $id) && count($info->recent) < 8) {
+                if (((int) $l->from_card_id === $id || (int) $l->to_card_id === $id)) {
                     $isPay = (int) $l->to_card_id === $id;
                     $info->recent[] = (object) [
                         'op'     => (int) $l->operation_id,

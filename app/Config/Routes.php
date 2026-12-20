@@ -231,6 +231,7 @@ $routes->group('', ['filter' => 'auth'], function ($routes) {    // Grupo del Da
     $routes->post('bank-movements/delete', 'BankMovementController::delete');
     $routes->get('card-control', 'CardControlController::index');
     $routes->get('card-control/panel', 'CardControlController::panel');
+    $routes->get('card-control/export', 'CardControlController::export');
     $routes->get('card-control/sources', 'CardControlController::sourcesJson');
     $routes->post('card-control/purchase', 'CardControlController::purchase');
     $routes->post('card-control/payment', 'CardControlController::payment');

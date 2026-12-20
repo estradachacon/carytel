@@ -191,10 +191,14 @@ $typeMap = [
                         <?php endforeach; ?>
                     <?php endif; ?>
 
-                    <h6 class="mt-4 mb-2">Últimos movimientos</h6>
+                    <div class="d-flex justify-content-between gap-2 mt-4 mb-2">
+                        <h6 class="mb-0">Movimientos (<?= count($c->recent) ?>)</h6>
+                        <?php if (!empty($c->recent)): ?><a class="btn btn-outline-success btn-sm" href="<?= base_url('card-control/export?card=' . (int) $c->id) ?>"><i class="fa-solid fa-file-excel me-1"></i>Exportar a Excel</a><?php endif; ?>
+                    </div>
                     <?php if (empty($c->recent)): ?>
                         <div class="small text-muted">Aún no hay movimientos en esta tarjeta.</div>
                     <?php endif; ?>
+                    <div style="max-height: 460px; overflow-y: auto">
                     <ul class="list-group list-group-flush">
                         <?php foreach ($c->recent as $r): [$tc, $ti, $tl] = $typeMap[$r->type]; ?>
                             <li class="list-group-item px-0 text-start d-flex justify-content-between gap-2">
@@ -210,6 +214,7 @@ $typeMap = [
                             </li>
                         <?php endforeach; ?>
                     </ul>
+                    </div>
                     <div class="small mt-2"><a href="<?= base_url('bank-movements') ?>">Ver todo en Registros bancarios</a></div>
                 </div>
             </div>
