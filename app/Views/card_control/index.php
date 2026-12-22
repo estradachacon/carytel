@@ -56,10 +56,8 @@
                 </div>
 
                 <label class="form-label small text-muted mb-1">Categoría</label>
-                <div class="cc-chips mb-2" id="buyChips">
-                    <?php foreach ($categories as $cat): ?><button type="button" class="cc-chip" data-cat="<?= esc($cat) ?>"><?= esc($cat) ?></button><?php endforeach; ?>
-                </div>
-                <input type="text" id="buyCat" class="form-control mb-3" maxlength="80" placeholder="Otra categoría…">
+                <div class="cc-chips mb-2" id="buyChips"></div>
+                <input type="text" id="buyCat" class="form-control mb-3 d-none" maxlength="80" placeholder="Escribe la nueva categoría">
 
                 <label class="form-label small text-muted mb-1">¿En qué fue? (opcional)</label>
                 <input type="text" id="buyConcept" class="form-control mb-3" maxlength="255" placeholder="Ej. Refrigeradora, supermercado…">
@@ -404,18 +402,42 @@ document.addEventListener('DOMContentLoaded', function () {
         $('buyDate').value = today();
         $('buyPlanOn').checked = false; $('buyN').value = ''; $('buyPaid').value = 0;
         cuotaVals = []; cuotaManual = []; cuotaKey = ''; $('buyCuotas').innerHTML = '';
-        document.querySelectorAll('#buyChips .cc-chip, #buyNChips .cc-chip').forEach(c => c.classList.remove('active'));
+        document.querySelectorAll('#buyNChips .cc-chip').forEach(c => c.classList.remove('active'));
+        $('buyCat').classList.add('d-none'); renderBuyChips();
         showErr('buyError', '');
         updatePreview();
         buyModal.show();
         setTimeout(() => $('buyAmount').focus(), 350);
     }
-    document.querySelectorAll('#buyChips .cc-chip').forEach(ch => ch.addEventListener('click', () => {
-        const was = ch.classList.contains('active');
-        document.querySelectorAll('#buyChips .cc-chip').forEach(c => c.classList.remove('active'));
-        if (!was) { ch.classList.add('active'); $('buyCat').value = ch.dataset.cat; } else { $('buyCat').value = ''; }
-    }));
-    $('buyCat').addEventListener('input', () => document.querySelectorAll('#buyChips .cc-chip').forEach(c => c.classList.toggle('active', c.dataset.cat === $('buyCat').value.trim())));
+    // Categorías: chips dinámicos + "＋ Otra" para escribir una nueva; las nuevas quedan como chip al guardar
+    let cats = <?= json_encode($categories, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+    function renderBuyChips() {
+        const cur = $('buyCat').value.trim();
+        const list = cats.slice();
+        if (cur && !list.some(c => c.toLowerCase() === cur.toLowerCase())) list.unshift(cur);
+        $('buyChips').innerHTML = list.map(c =>
+            '<button type="button" class="cc-chip' + (c.toLowerCase() === cur.toLowerCase() ? ' active' : '') + '" data-cat="' + String(c).replace(/"/g, '&quot;') + '">' +
+            String(c).replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m])) + '</button>'
+        ).join('') + '<button type="button" class="cc-chip" data-other="1">＋ Otra</button>';
+    }
+    $('buyChips').addEventListener('click', e => {
+        const ch = e.target.closest('.cc-chip');
+        if (!ch) return;
+        if (ch.dataset.other) {
+            $('buyCat').classList.remove('d-none');
+            $('buyCat').focus();
+            return;
+        }
+        const same = $('buyCat').value.trim().toLowerCase() === ch.dataset.cat.toLowerCase();
+        $('buyCat').value = same ? '' : ch.dataset.cat;
+        if (same) $('buyCat').classList.add('d-none');
+        renderBuyChips();
+    });
+    $('buyCat').addEventListener('input', () => {
+        const cur = $('buyCat').value.trim().toLowerCase();
+        $('buyChips').querySelectorAll('.cc-chip[data-cat]').forEach(c => c.classList.toggle('active', cur !== '' && c.dataset.cat.toLowerCase() === cur));
+    });
+    renderBuyChips();
     document.querySelectorAll('#buyNChips .cc-chip').forEach(ch => ch.addEventListener('click', () => {
         $('buyN').value = ch.dataset.n;
         document.querySelectorAll('#buyNChips .cc-chip').forEach(c => c.classList.toggle('active', c === ch));
@@ -453,6 +475,8 @@ document.addEventListener('DOMContentLoaded', function () {
         post(urls.purchase, body).then(({ ok, data }) => {
             if (!(ok && data.status === 'success')) { showErr('buyError', data.message || 'No se pudo guardar.'); return; }
             toast(data.message);
+            // La categoría nueva queda disponible como chip para los siguientes gastos
+            if (body.category && !cats.some(c => c.toLowerCase() === body.category.toLowerCase())) cats.unshift(body.category);
             if (!again) { buyModal.hide(); refresh(); return; }
             // Registrar otro: se conservan tarjeta y fecha; se limpia lo que cambia entre gastos
             refresh().then(() => {
@@ -461,7 +485,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 $('buyAmount').value = ''; $('buyCat').value = ''; $('buyConcept').value = '';
                 $('buyPlanOn').checked = false; $('buyN').value = ''; $('buyPaid').value = 0;
                 cuotaVals = []; cuotaManual = []; cuotaKey = ''; $('buyCuotas').innerHTML = '';
-                document.querySelectorAll('#buyChips .cc-chip, #buyNChips .cc-chip').forEach(c => c.classList.remove('active'));
+                document.querySelectorAll('#buyNChips .cc-chip').forEach(c => c.classList.remove('active'));
+        $('buyCat').classList.add('d-none'); renderBuyChips();
                 updatePreview();
                 $('buyAmount').focus();
             });

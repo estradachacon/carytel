@@ -360,7 +360,7 @@
                         </div>
                     </div>
                     <div class="small text-muted mb-2">
-                        Mover dinero entre controles no cambia el saldo del banco; solo cambia cómo está repartido.
+                        Mover dinero entre controles no cambia el saldo del banco; solo cambia cómo está repartido.<br>Un monto <strong>positivo</strong> agrega dinero al control y uno <strong>negativo</strong> se lo quita. Lo que sobre o falte lo cubre el origen elegido en "Tomar de".
                     </div>
                     <table class="table table-sm align-middle mb-2">
                         <thead><tr><th>Control</th><th class="text-end d-none d-sm-table-cell">Saldo actual</th><th style="min-width: 130px">Asignar</th><th class="text-end d-none d-sm-table-cell">Quedará</th></tr></thead>
@@ -1413,26 +1413,34 @@ document.addEventListener('DOMContentLoaded', function () {
                 '<td>' + (t.id ? '<i class="fa-solid fa-folder text-warning me-1"></i>' : '<i class="fa-regular fa-folder me-1"></i>') + escHtml(t.name) + '</td>' +
                 '<td class="text-end d-none d-sm-table-cell">' + money(t.balance) + '</td>' +
                 '<td><div class="input-group input-group-sm"><span class="input-group-text">$</span>' +
-                    '<input type="number" class="form-control rp-amount" min="0" step="0.01" placeholder="0.00"></div></td>' +
+                    '<input type="number" class="form-control rp-amount" step="0.01" placeholder="0.00"></div></td>' +
                 '<td class="text-end rp-after d-none d-sm-table-cell" data-base="' + t.balance + '">' + money(t.balance) + '</td>' +
             '</tr>').join('');
         updateRepartoTotals();
     }
 
+    // Neto del reparto: lo que se agrega (+) menos lo que se quita (−). Ese neto sale (o regresa) al origen "Tomar de".
+    function repartoNet() {
+        let net = 0;
+        rpRows.querySelectorAll('tr').forEach(tr => { net += parseFloat(tr.querySelector('.rp-amount').value) || 0; });
+        return Math.round(net * 100) / 100;
+    }
+
     function updateRepartoTotals() {
         const acc = rpAcc();
         if (!acc) return;
-        let total = 0;
         rpRows.querySelectorAll('tr').forEach(tr => {
             const v = parseFloat(tr.querySelector('.rp-amount').value) || 0;
-            total += v;
             const after = tr.querySelector('.rp-after');
-            after.textContent = money(parseFloat(after.dataset.base) + v);
+            const res = parseFloat(after.dataset.base) + v;
+            after.textContent = money(res);
+            after.classList.toggle('text-danger', res < -0.004);
         });
+        const net = repartoNet();
         const available = rpSourceBalance(acc);
-        const remain = Math.round((available - total) * 100) / 100;
+        const remain = Math.round((available - net) * 100) / 100;
         document.getElementById('rpAvailable').textContent = money(available);
-        document.getElementById('rpTotal').textContent = money(total);
+        document.getElementById('rpTotal').textContent = money(net);
         const remainEl = document.getElementById('rpRemain');
         remainEl.textContent = money(remain);
         remainEl.classList.toggle('text-danger', remain < 0);
@@ -1465,16 +1473,39 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!activeFunds(acc).length) {
             return Swal.fire({ icon: 'info', title: 'Sin controles', text: 'Esta cuenta todavía no tiene controles. Créalos primero con el botón "Controles".' });
         }
-        const steps = [];
+        // Negativos = controles de donde se quita; positivos = controles a donde llega.
+        // Primero se cruzan entre sí; lo que sobre o falte se cubre con el origen "Tomar de".
+        const pos = [], neg = [];
         rpRows.querySelectorAll('tr').forEach(tr => {
-            const v = parseFloat(tr.querySelector('.rp-amount').value) || 0;
-            if (v > 0) steps.push({ from: acc.value, from_fund: rpSource.value, to: acc.value, to_fund: tr.dataset.fund, amount: v.toFixed(2), category: 'Reparto' });
+            const c = Math.round((parseFloat(tr.querySelector('.rp-amount').value) || 0) * 100);
+            if (c > 0) pos.push({ fund: tr.dataset.fund, c });
+            else if (c < 0) neg.push({ fund: tr.dataset.fund, c: -c });
         });
+        const steps = [];
+        const addStep = (fromFund, toFund, cents) => steps.push({
+            from: acc.value, from_fund: fromFund, to: acc.value, to_fund: toFund, amount: (cents / 100).toFixed(2), category: 'Reparto'
+        });
+        let i = 0, j = 0;
+        while (i < neg.length && j < pos.length) {
+            const m = Math.min(neg[i].c, pos[j].c);
+            addStep(neg[i].fund, pos[j].fund, m);
+            neg[i].c -= m; pos[j].c -= m;
+            if (neg[i].c === 0) i++;
+            if (pos[j].c === 0) j++;
+        }
+        for (; j < pos.length; j++) if (pos[j].c > 0) addStep(rpSource.value, pos[j].fund, pos[j].c);
+        for (; i < neg.length; i++) if (neg[i].c > 0) addStep(neg[i].fund, rpSource.value, neg[i].c);
+
         if (!steps.length) {
             return Swal.fire({ icon: 'warning', title: 'Nada que repartir', text: 'Escribe al menos un monto.' });
         }
-        const total = steps.reduce((s, x) => s + parseFloat(x.amount), 0);
+        const net = repartoNet();
         const available = rpSourceBalance(acc);
+        let negativeRows = 0;
+        rpRows.querySelectorAll('tr').forEach(tr => {
+            const v = parseFloat(tr.querySelector('.rp-amount').value) || 0;
+            if (parseFloat(tr.querySelector('.rp-after').dataset.base) + v < -0.004) negativeRows++;
+        });
         const go = () => fetch(urls.create, {
             method: 'POST',
             headers: headers({ 'Content-Type': 'application/json' }),
@@ -1497,10 +1528,12 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
 
-        if (total - available > 0.005) {
+        if (net - available > 0.005 || negativeRows) {
             Swal.fire({
-                icon: 'warning', title: 'El origen quedará en negativo',
-                text: 'Vas a repartir ' + money(total) + ' pero el origen solo tiene ' + money(available) + '. ¿Continuar?',
+                icon: 'warning', title: 'Algún control quedará en negativo',
+                text: net - available > 0.005
+                    ? 'El reparto necesita ' + money(net) + ' pero el origen solo tiene ' + money(available) + '. ¿Continuar?'
+                    : 'Con este reparto ' + negativeRows + ' control(es) quedarán con saldo negativo. ¿Continuar?',
                 showCancelButton: true, confirmButtonText: 'Sí, continuar', cancelButtonText: 'Revisar'
             }).then(r => { if (r.isConfirmed) go(); });
         } else {

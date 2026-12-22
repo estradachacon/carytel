@@ -678,7 +678,7 @@ class CardControlController extends BaseController
     {
         $rows = \Config\Database::connect()->query(
             "SELECT category, COUNT(*) AS n FROM bank_movements WHERE category IS NOT NULL AND category <> ''
-             AND category NOT IN ('Reparto','Comisión','Pago de tarjeta','Intereses','Salario') GROUP BY category ORDER BY n DESC, category LIMIT 30"
+             AND category NOT IN ('Reparto','Comisión','Pago de tarjeta','Intereses','Salario') GROUP BY category ORDER BY MAX(id) DESC LIMIT 30"
         )->getResultArray();
         $used = array_column($rows, 'category');
         foreach (['Alimentación', 'Transporte', 'Servicios', 'Salud', 'Entretenimiento', 'Compras', 'Hogar'] as $base) {
