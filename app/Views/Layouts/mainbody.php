@@ -493,6 +493,9 @@
                 max-width: calc(100vw - 1rem);
             }
         }
+    
+        /* Modales con scroll cuyo cuerpo y pie van dentro de un <form>: el form debe participar del layout flex para que el cuerpo haga scroll */
+        .modal-dialog-scrollable .modal-content > form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
     </style>
 </head>
 
