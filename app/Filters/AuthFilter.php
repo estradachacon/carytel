@@ -14,6 +14,15 @@ class AuthFilter implements FilterInterface
 
         // Si NO está logueado → redirigir al home (con modal)
         if (!$session->get('logged_in')) {
+            // Recordar a dónde quería entrar (solo navegación GET, no AJAX) para llevarlo ahí tras iniciar sesión
+            if (strtolower($request->getMethod()) === 'get' && !$request->isAJAX()) {
+                $path  = ltrim($request->getUri()->getPath(), '/');
+                $query = $request->getUri()->getQuery();
+                if ($path !== '' && !in_array($path, ['login', 'auth/login', 'logout', 'auth/logout'], true)) {
+                    $session->set('intended_url', $path . ($query !== '' ? '?' . $query : ''));
+                }
+            }
+
             $session->setFlashdata('alert', [
                 'type' => 'error',
                 'title' => 'Acceso requerido',

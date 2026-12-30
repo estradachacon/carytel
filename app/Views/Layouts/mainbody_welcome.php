@@ -12,6 +12,7 @@
     <link href="https://cdn.jsdelivr.net/npm/aos@2.3.4/dist/aos.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script>/* Todos los toast de SweetAlert2 llevan botón de cierre */(function(){if(!window.Swal||Swal.__toastClose)return;var f=Swal.fire.bind(Swal);Swal.fire=function(o){if(o&&typeof o==="object"&&o.toast&&o.showCloseButton===undefined){o=Object.assign({showCloseButton:true,closeButtonHtml:"&times;"},o);}return f.apply(Swal,arguments.length>1?arguments:[o]);};Swal.__toastClose=true;})();</script>
     <link rel="shortcut icon" type="image/png" href="/favicon.ico">
 
     <style {csp-style-nonce}>

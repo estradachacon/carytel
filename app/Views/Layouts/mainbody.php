@@ -637,6 +637,7 @@
     <script src="https://cdn.datatables.net/2.3.4/js/dataTables.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Dropify/0.2.2/js/dropify.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.11.1/dist/sweetalert2.all.min.js"></script>
+    <script>/* Todos los toast de SweetAlert2 llevan botón de cierre */(function(){if(!window.Swal||Swal.__toastClose)return;var f=Swal.fire.bind(Swal);Swal.fire=function(o){if(o&&typeof o==="object"&&o.toast&&o.showCloseButton===undefined){o=Object.assign({showCloseButton:true,closeButtonHtml:"&times;"},o);}return f.apply(Swal,arguments.length>1?arguments:[o]);};Swal.__toastClose=true;})();</script>
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/daterangepicker/daterangepicker.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery-toast-plugin/1.3.2/jquery.toast.min.js"></script>

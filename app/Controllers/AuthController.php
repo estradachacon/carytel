@@ -82,6 +82,10 @@ class AuthController extends BaseController
             'logged_in' => true
         ];
 
+        // Si llegó aquí desde un enlace protegido, se le devuelve a esa ruta
+        $intended = (string) $session->get('intended_url');
+        $session->remove('intended_url');
+
         $session->set($sessionData);
 
         registrar_bitacora(
@@ -94,7 +98,7 @@ class AuthController extends BaseController
         return $this->response->setJSON([
             'success' => true,
             'message' => 'Inicio de sesión correcto',
-            'redirect' => base_url('dashboard')
+            'redirect' => base_url($intended !== '' ? $intended : 'dashboard')
         ]);
     }
 
