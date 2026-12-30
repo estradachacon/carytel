@@ -16,6 +16,9 @@
     <link rel="shortcut icon" type="image/png" href="/favicon.ico">
 
     <style {csp-style-nonce}>
+        /* Los avisos (toast) deben quedar por encima de la barra superior fija */
+        .swal2-container { z-index: 20000 !important; }
+
         /* ============================================================
            ROOT VARIABLES – Corporate Tech Palette
         ============================================================ */
